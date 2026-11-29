@@ -1,4 +1,4 @@
-"""Modul za ekstrakciju semantičkih embeddinga i međumodalno mapiranje značajki (Korak 3)."""
+"""Semantic embedding extraction and cross-modal audio feature mapping (Step 3)."""
 
 from src.features.audio_features import (
     CrossModalAudioMapper,

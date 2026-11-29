@@ -1,4 +1,4 @@
-"""Modularno čišćenje, normalizacija i spajanje Goodreads, Spotify i MuSe podataka."""
+"""Modular cleaning, normalization, and cross-dataset joining for Goodreads, Spotify, and MuSe."""
 
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ _NON_ALNUM_RE = re.compile(r"[^a-z0-9\s]+")
 
 @dataclass
 class CleaningReport:
-    """Strukturirani zapis broja redaka kroz korake čišćenja pojedinog dataseta."""
+    """Tracks remaining row counts across each preprocessing stage of a dataset."""
 
     dataset_name: str
     initial_rows: int
@@ -37,11 +37,11 @@ class CleaningReport:
     final_rows: int = 0
 
     def record(self, step_name: str, row_count: int) -> None:
-        """Bilježi broj preostalih redaka nakon pojedinog koraka filtriranja."""
+        """Records the number of remaining rows after a filtering step."""
         self.steps.append((step_name, int(row_count)))
 
     def to_dict(self) -> dict[str, Any]:
-        """Pretvara izvještaj u rječnik prikladan za serijalizaciju i prikaz."""
+        """Serializes the report into a JSON-friendly dictionary."""
         return {
             "dataset_name": self.dataset_name,
             "initial_rows": self.initial_rows,
@@ -52,7 +52,7 @@ class CleaningReport:
 
 
 def parse_string_list(value: Any) -> list[str]:
-    """Sigurno parsira string reprezentaciju Python liste (npr. \"['Fantasy', 'Fiction']\")."""
+    """Safely parses a stringified Python list (e.g. \"['Fantasy', 'Fiction']\")."""
     if isinstance(value, list):
         return [str(item).strip() for item in value if str(item).strip()]
     if pd.isna(value):
@@ -70,7 +70,7 @@ def parse_string_list(value: Any) -> list[str]:
 
 
 def clean_text(value: Any) -> str:
-    """Uklanja HTML oznake i normalizira razmake u tekstu."""
+    """Strips HTML tags and collapses repeated whitespace."""
     if pd.isna(value):
         return ""
     text = _HTML_TAG_RE.sub(" ", str(value))
@@ -79,7 +79,7 @@ def clean_text(value: Any) -> str:
 
 
 def normalize_key(value: Any) -> str:
-    """Normalizira tekstualni ključ (mala slova, bez interpunkcije) za deduplikaciju i spajanje."""
+    """Normalizes a text key (lowercase, alphanumeric) for deduplication and matching."""
     if pd.isna(value):
         return ""
     text = str(value).lower().strip()
@@ -92,20 +92,18 @@ def clean_goodreads(
     allowed_languages: tuple[str, ...] = ALLOWED_BOOK_LANGUAGES,
     min_description_chars: int = MIN_BOOK_DESCRIPTION_CHARS,
 ) -> tuple[pd.DataFrame, CleaningReport]:
-    """Čisti Goodreads Best Books Ever skup podataka.
+    """Cleans the Goodreads Best Books Ever dataset.
 
-    Koraci:
-    1. Odabir provjerenih relevantnih stupaca i pretvorba numeričkih polja.
-    2. Filtriranje na dopuštene jezike (zadano: English).
-    3. Čišćenje opisa i uklanjanje knjiga bez opisa ili s prekratkim opisom.
-    4. Parsiranje žanrova (`genres`) i uklanjanje zapisa bez ijednog žanra.
-    5. Deduplikacija po `bookId` te po normaliziranom paru `(title, author)` uz zadržavanje
-       najpopularnijeg izdanja (najveći `numRatings`, zatim `bbeScore`).
+    Steps:
+    1. Select verified columns and coerce numeric fields.
+    2. Filter to allowed languages (default: English).
+    3. Clean descriptions and drop missing or too-short synopses.
+    4. Parse multi-label `genres` and drop entries with no genres.
+    5. Deduplicate by `bookId` and normalized `(title, author)`, keeping the highest-rated edition.
     """
     report = CleaningReport(dataset_name="Goodreads", initial_rows=len(df))
     out = df[GOODREADS_KEEP_COLUMNS].copy()
 
-    # Numeričke pretvorbe
     for num_col in ("rating", "numRatings", "likedPercent", "bbeScore", "bbeVotes"):
         out[num_col] = pd.to_numeric(out[num_col], errors="coerce")
 
@@ -114,38 +112,33 @@ def clean_goodreads(
     out["description"] = out["description"].map(clean_text)
     out["language"] = out["language"].fillna("").astype(str).str.strip()
 
-    # 1. Filtriranje jezika
     if allowed_languages:
         out = out[out["language"].isin(allowed_languages)].copy()
-        report.record(f"Filtriranje jezika ({', '.join(allowed_languages)})", len(out))
+        report.record(f"Language filter ({', '.join(allowed_languages)})", len(out))
 
-    # 2. Uklanjanje nedostajućih/prekratkih opisa i naslova
     out["description_len"] = out["description"].str.len()
     out = out[
         (out["title"].str.len() > 0)
         & (out["author"].str.len() > 0)
         & (out["description_len"] >= min_description_chars)
     ].copy()
-    report.record(f"Valjani naslov, autor i opis (>= {min_description_chars} znakova)", len(out))
+    report.record(f"Valid title, author, and description (>= {min_description_chars} chars)", len(out))
 
-    # 3. Parsiranje žanrova i filtriranje praznih
     out["genres_list"] = out["genres"].map(parse_string_list)
     out["num_genres"] = out["genres_list"].map(len)
     out = out[out["num_genres"] > 0].copy()
     out["genres_text"] = out["genres_list"].map(lambda items: ", ".join(items))
-    report.record("Najmanje jedan definiran žanr", len(out))
+    report.record("At least one genre tag", len(out))
 
-    # 4. Deduplikacija po bookId
     out = out.sort_values(by=["numRatings", "bbeScore"], ascending=False, na_position="last")
     out = out.drop_duplicates(subset=["bookId"], keep="first").copy()
-    report.record("Deduplikacija po bookId", len(out))
+    report.record("Deduplication by bookId", len(out))
 
-    # 5. Deduplikacija po normaliziranom (title, author)
     out["_title_norm"] = out["title"].map(normalize_key)
     out["_author_norm"] = out["author"].map(normalize_key)
     out = out.drop_duplicates(subset=["_title_norm", "_author_norm"], keep="first").copy()
     out = out.drop(columns=["_title_norm", "_author_norm"]).reset_index(drop=True)
-    report.record("Deduplikacija po (title, author)", len(out))
+    report.record("Deduplication by (title, author)", len(out))
 
     report.final_rows = len(out)
     return out, report
@@ -157,20 +150,17 @@ def clean_spotify(
     max_duration_ms: int = MAX_TRACK_DURATION_MS,
     instrumental_threshold: float = INSTRUMENTAL_THRESHOLD,
 ) -> tuple[pd.DataFrame, CleaningReport]:
-    """Čisti Spotify Tracks skup podataka uz očuvanje višežanrovskih oznaka kod duplikata.
+    """Cleans the Spotify Tracks dataset while preserving multi-genre tags across duplicate rows.
 
-    Koraci:
-    1. Uklanjanje zapisa s nedostajućim metapodacima ili audio značajkama.
-    2. Filtriranje valjanih raspona audio značajki (tempo > 0, [0, 1] značajke, trajanje).
-    3. Agregacija duplikata po `track_id`: umjesto gubitka žanrova, prikupljaju se svi
-       jedinstveni `track_genre` tagovi u `genres_list` i `genres_text`.
-    4. Deduplikacija istih pjesama različitog `track_id` po normaliziranom `(track_name, artists)`
-       uz zadržavanje najpopularnije verzije i spajanje žanrova.
+    Steps:
+    1. Drop rows missing core metadata or audio features.
+    2. Validate audio feature bounds (tempo > 0, unit-interval features, 30s–20min duration).
+    3. Aggregate duplicate `track_id` rows by collecting all unique `track_genre` tags.
+    4. Deduplicate alternate releases by normalized `(track_name, artists)` keeping highest popularity.
     """
     report = CleaningReport(dataset_name="Spotify", initial_rows=len(df))
     out = df[SPOTIFY_KEEP_COLUMNS].copy()
 
-    # 1. Nedostajuće vrijednosti
     required_non_null = ["track_id", "artists", "track_name", "track_genre", *SPOTIFY_CORE_AUDIO_FEATURES]
     out = out.dropna(subset=required_non_null).copy()
     out["track_id"] = out["track_id"].astype(str).str.strip()
@@ -179,9 +169,8 @@ def clean_spotify(
     out["album_name"] = out["album_name"].fillna("").map(clean_text)
     out["track_genre"] = out["track_genre"].astype(str).str.strip().str.lower()
     out = out[(out["track_id"] != "") & (out["track_name"] != "") & (out["artists"] != "")].copy()
-    report.record("Bez nedostajućih ključnih stupaca", len(out))
+    report.record("Non-null core metadata & audio features", len(out))
 
-    # 2. Rasponi numeričkih audio značajki i trajanja
     unit_interval_cols = [
         "danceability",
         "energy",
@@ -199,9 +188,8 @@ def clean_spotify(
     for col in unit_interval_cols:
         valid_mask &= out[col].between(0.0, 1.0)
     out = out[valid_mask].copy()
-    report.record("Valjani rasponi audio značajki i trajanja (30s–20min)", len(out))
+    report.record("Valid audio feature bounds & duration (30s–20min)", len(out))
 
-    # 3. Agregacija višestrukih žanrova za isti track_id
     out = out.sort_values(by="popularity", ascending=False)
     genres_by_track_id = (
         out.groupby("track_id", sort=False)["track_genre"]
@@ -210,9 +198,8 @@ def clean_spotify(
     )
     out = out.drop_duplicates(subset=["track_id"], keep="first").copy()
     out = out.merge(genres_by_track_id, on="track_id", how="left")
-    report.record("Agregacija duplikata po track_id (očuvani svi žanrovi)", len(out))
+    report.record("Aggregated duplicates by track_id (preserving all genres)", len(out))
 
-    # 4. Deduplikacija po normaliziranom (track_name, artists) uz spajanje žanrova
     out["_track_norm"] = out["track_name"].map(normalize_key)
     out["_artists_norm"] = out["artists"].map(normalize_key)
     merged_genres = (
@@ -227,14 +214,14 @@ def clean_spotify(
     out["num_genres"] = out["genres_list"].map(len)
     out["is_instrumental"] = out["instrumentalness"] >= instrumental_threshold
     out = out.drop(columns=["_track_norm", "_artists_norm", "_merged_genres"]).reset_index(drop=True)
-    report.record("Deduplikacija po (track_name, artists)", len(out))
+    report.record("Deduplication by (track_name, artists)", len(out))
 
     report.final_rows = len(out)
     return out, report
 
 
 def clean_muse(df: pd.DataFrame) -> tuple[pd.DataFrame, CleaningReport]:
-    """Čisti MuSe skup podataka (emocionalni tagovi + Valence/Arousal/Dominance)."""
+    """Cleans the MuSe dataset (emotional seed tags and Valence/Arousal/Dominance scores)."""
     report = CleaningReport(dataset_name="MuSe", initial_rows=len(df))
     out = df[MUSE_KEEP_COLUMNS].copy()
 
@@ -247,25 +234,22 @@ def clean_muse(df: pd.DataFrame) -> tuple[pd.DataFrame, CleaningReport]:
     out["spotify_id"] = out["spotify_id"].fillna("").astype(str).str.strip()
     out.loc[out["spotify_id"] == "", "spotify_id"] = np.nan
 
-    # 1. Valjani metapodaci i VAD dimenzije
     out = out.dropna(subset=["valence_tags", "arousal_tags", "dominance_tags"]).copy()
     out = out[(out["track"] != "") & (out["artist"] != "")].copy()
-    report.record("Valjani metapodaci i VAD vrijednosti", len(out))
+    report.record("Valid metadata and VAD values", len(out))
 
-    # 2. Parsiranje emocionalnih seed tagova
     out["seeds_list"] = out["seeds"].map(parse_string_list)
     out["num_seeds"] = out["seeds_list"].map(len)
     out = out[out["num_seeds"] > 0].copy()
     out["seeds_text"] = out["seeds_list"].map(lambda items: ", ".join(items))
-    report.record("Najmanje jedan emocionalni seed tag", len(out))
+    report.record("At least one emotional seed tag", len(out))
 
-    # 3. Deduplikacija (zadržavamo zapis s najviše emocionalnih tagova)
     out = out.sort_values(by="number_of_emotion_tags", ascending=False, na_position="last")
     out["_track_norm"] = out["track"].map(normalize_key)
     out["_artist_norm"] = out["artist"].map(normalize_key)
     out = out.drop_duplicates(subset=["_track_norm", "_artist_norm"], keep="first").copy()
     out = out.drop(columns=["_track_norm", "_artist_norm"]).reset_index(drop=True)
-    report.record("Deduplikacija po (track, artist)", len(out))
+    report.record("Deduplication by (track, artist)", len(out))
 
     report.final_rows = len(out)
     return out, report
@@ -275,11 +259,11 @@ def build_spotify_muse_bridge(
     spotify_df: pd.DataFrame,
     muse_df: pd.DataFrame,
 ) -> tuple[pd.DataFrame, dict[str, int]]:
-    """Spaja očišćeni Spotify i MuSe skup za potrebe treniranja međumodalnog mosta (Korak 3).
+    """Joins cleaned Spotify and MuSe tables for cross-modal audio-mapper training.
 
-    Spajanje se provodi u dva koraka:
-    1. Primarno spajanje putem točnog `spotify_id == track_id`.
-    2. Sekundarno spajanje za preostale Spotify zapise putem normaliziranog `(track_name, artists)`.
+    Matching strategy:
+    1. Exact join on `spotify_id == track_id`.
+    2. Fallback normalized `(track_name, artists)` join for remaining tracks.
     """
     muse_cols = [
         "spotify_id",
@@ -296,7 +280,6 @@ def build_spotify_muse_bridge(
     muse_sub = muse_df[muse_cols].copy()
     muse_sub = muse_sub.rename(columns={"genre": "muse_genre"})
 
-    # 1. Spajanje po spotify_id
     muse_with_id = (
         muse_sub.dropna(subset=["spotify_id"])
         .sort_values(by="number_of_emotion_tags", ascending=False)
@@ -310,7 +293,6 @@ def build_spotify_muse_bridge(
     )
     matched_id["match_method"] = "spotify_id"
 
-    # 2. Sekundarno spajanje po (track, artist) za neuparene Spotify pjesme
     unmatched_spotify = spotify_df[~spotify_df["track_id"].isin(matched_id["track_id"])].copy()
     unmatched_spotify["_track_norm"] = unmatched_spotify["track_name"].map(normalize_key)
     unmatched_spotify["_artist_norm"] = unmatched_spotify["artists"].map(normalize_key)

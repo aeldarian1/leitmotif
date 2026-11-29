@@ -1,38 +1,40 @@
-"""Ekstrakcija i spremanje L2-normaliziranih Sentence-BERT embeddinga."""
+"""Extraction and disk caching of L2-normalized Sentence-BERT embeddings."""
 
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Sequence
+from typing import Any, Sequence
 
 import numpy as np
-import torch
-from sentence_transformers import SentenceTransformer
 
 from src.config import DEFAULT_EMBEDDING_MODEL
 
 
 def get_device() -> str:
-    """Vraća 'cuda' ako je dostupan GPU, inače 'cpu'."""
+    """Returns 'cuda' when a GPU is available, otherwise 'cpu'."""
+    import torch
+
     return "cuda" if torch.cuda.is_available() else "cpu"
 
 
 def load_embedding_model(
     model_name: str = DEFAULT_EMBEDDING_MODEL,
     device: str | None = None,
-) -> SentenceTransformer:
-    """Učitava zadani Sentence-BERT model na odabrani uređaj."""
+) -> Any:
+    """Loads the configured Sentence-BERT model onto the target device."""
+    from sentence_transformers import SentenceTransformer
+
     target_device = device or get_device()
     return SentenceTransformer(model_name, device=target_device)
 
 
 def encode_texts(
     texts: Sequence[str],
-    model: SentenceTransformer,
+    model: Any,
     batch_size: int | None = None,
     show_progress_bar: bool = True,
 ) -> np.ndarray:
-    """Kodira sekvencu tekstova u L2-normaliziranu float32 matricu embeddinga."""
+    """Encodes a sequence of texts into an L2-normalized float32 embedding matrix."""
     if batch_size is None:
         batch_size = 128 if str(model.device).startswith("cuda") else 64
 
@@ -49,11 +51,11 @@ def encode_texts(
 def encode_or_load(
     texts: Sequence[str],
     cache_path: Path,
-    model: SentenceTransformer,
+    model: Any,
     force_recompute: bool = False,
     batch_size: int | None = None,
 ) -> np.ndarray:
-    """Učitava spremljene embeddinge s diska ako odgovaraju broju zapisa ili ih računa i sprema."""
+    """Loads cached embeddings from disk if row count matches, otherwise encodes and saves."""
     if not force_recompute and cache_path.exists():
         cached = np.load(cache_path)
         if cached.shape[0] == len(texts):

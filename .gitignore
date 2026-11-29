@@ -33,6 +33,7 @@ data/embeddings/*
 *.parquet
 .cache/
 .hf_cache/
+.pytest_cache/
 
 # IDE i OS
 .vscode/

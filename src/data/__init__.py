@@ -1,4 +1,4 @@
-"""Modul za učitavanje, validaciju, čišćenje i EDA analizu podataka (Korak 2)."""
+"""Data loading, validation, cleaning, and exploratory analysis (Step 2)."""
 
 from src.data.loaders import (
     load_clean_goodreads,

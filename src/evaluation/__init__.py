@@ -1,4 +1,4 @@
-"""Modul za kvantitativnu i kvalitativnu evaluaciju sustava preporuka (Korak 5)."""
+"""Quantitative and qualitative evaluation suite (Step 5)."""
 
 from src.evaluation.benchmark import (
     BENCHMARK_GENRES,

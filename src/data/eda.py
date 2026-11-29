@@ -1,4 +1,4 @@
-"""Funkcije za eksplorativnu analizu podataka (EDA) i generiranje vizualizacija."""
+"""Exploratory data analysis (EDA) helpers and summary figure generators."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ sns.set_theme(style="whitegrid", context="notebook")
 
 
 def summarize_missing_values(df: pd.DataFrame) -> pd.DataFrame:
-    """Vraća tablicu broja i postotka nedostajućih vrijednosti po stupcu."""
+    """Returns a table of missing-value counts and percentages per column."""
     missing_count = df.isna().sum()
     missing_pct = (missing_count / max(len(df), 1) * 100.0).round(2)
     summary = pd.DataFrame({"missing_count": missing_count, "missing_pct": missing_pct})
@@ -28,7 +28,7 @@ def summarize_missing_values(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def count_list_column(series: pd.Series, top_n: int = 20) -> list[tuple[str, int]]:
-    """Broji najčešće elemente u stupcu koji sadrži liste stringova."""
+    """Counts the most frequent items inside a column of string lists."""
     counter: Counter[str] = Counter()
     for items in series:
         if isinstance(items, (list, tuple, np.ndarray)):
@@ -41,7 +41,7 @@ def plot_goodreads_eda(
     clean_df: pd.DataFrame,
     output_dir: Path = FIGURES_DIR,
 ) -> Path:
-    """Generira 2x2 preglednu vizualizaciju za Goodreads skup podataka."""
+    """Generates a 2x2 EDA overview figure for the Goodreads dataset."""
     output_dir.mkdir(parents=True, exist_ok=True)
     fig, axes = plt.subplots(2, 2, figsize=(15, 11))
 

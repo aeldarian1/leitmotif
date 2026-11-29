@@ -1,4 +1,4 @@
-"""Kvantitativne metrike za evaluaciju međumodalnog sustava preporuke glazbe."""
+"""Quantitative evaluation metrics for cross-modal music recommendation."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ def _primary_artist(artists_str: str) -> str:
 
 
 def compute_intra_list_diversity(embeddings: np.ndarray) -> float:
-    """Računa Intra-List Diversity (ILD): prosječnu kosinusnu udaljenost parova unutar Top-K."""
+    """Computes Intra-List Diversity (ILD): mean pairwise cosine distance across Top-K items."""
     n = len(embeddings)
     if n < 2:
         return 0.0
@@ -34,12 +34,11 @@ def evaluate_single_recommendation(
     rec_audio_scaled: np.ndarray,
     filter_config: MusicFilterConfig,
 ) -> dict[str, float]:
-    """Izračunava skup metrika kvalitete za jednu Top-K preporuku."""
+    """Computes audio alignment, semantic similarity, diversity, and filter compliance for one list."""
     k = len(recs_df)
     if k == 0:
         return {}
 
-    # 1. Audio poravnanje prema ciljnom profilu knjige
     mean_audio_cosine = float(recs_df["audio_cosine"].mean())
     mean_audio_sim = float(recs_df["audio_sim"].mean())
     mae_valence = float(np.mean(np.abs(recs_df["valence"].to_numpy() - float(target_audio_raw["valence"]))))
@@ -48,16 +47,13 @@ def evaluate_single_recommendation(
         np.mean(np.abs(recs_df["acousticness"].to_numpy() - float(target_audio_raw["acousticness"])))
     )
 
-    # 2. Semantičko poravnanje (Sentence-BERT kosinusna sličnost)
     mean_semantic_sim = float(recs_df["semantic_raw"].mean())
 
-    # 3. Raznolikost preporuka (ILD, jedinstveni žanrovi i izvođači)
     ild_semantic = compute_intra_list_diversity(rec_text_embeddings)
     ild_audio = compute_intra_list_diversity(rec_audio_scaled)
     unique_genres = int(recs_df["track_genre"].nunique())
     unique_artists = len({_primary_artist(a) for a in recs_df["artists"].tolist()})
 
-    # 4. Poštivanje korisničkog filtra (instrumentalna vs. vokalna)
     instr = recs_df["instrumentalness"].to_numpy(dtype=np.float32)
     if filter_config.vocal_mode == "instrumental":
         compliant = instr >= filter_config.instrumental_threshold
@@ -71,8 +67,6 @@ def evaluate_single_recommendation(
     else:
         compliant = np.ones(k, dtype=bool)
 
-    filter_compliance = float(np.mean(compliant))
-
     return {
         "audio_cosine": mean_audio_cosine,
         "audio_sim": mean_audio_sim,
@@ -85,7 +79,7 @@ def evaluate_single_recommendation(
         "unique_genres": float(unique_genres),
         "unique_artists": float(unique_artists),
         "mean_popularity": float(recs_df["popularity"].mean()),
-        "filter_compliance": filter_compliance,
+        "filter_compliance": float(np.mean(compliant)),
     }
 
 
@@ -93,12 +87,11 @@ def compute_catalog_metrics(
     recommended_track_lists: Sequence[Sequence[str]],
     candidate_pool_size: int,
 ) -> dict[str, Any]:
-    """Računa globalnu pokrivenost kataloga i međuknjižnu personalizaciju (1 - Jaccard)."""
+    """Computes global catalog coverage and cross-book personalization (1 - mean Jaccard)."""
     flat_ids = [tid for rec_list in recommended_track_lists for tid in rec_list]
     unique_ids = set(flat_ids)
     counts = Counter(flat_ids)
 
-    # Prosječna međusobna različitost preporuka između različitih knjiga (Personalization = 1 - mean Jaccard)
     sets = [set(rec_list) for rec_list in recommended_track_lists if rec_list]
     jaccard_vals = []
     n_books = len(sets)

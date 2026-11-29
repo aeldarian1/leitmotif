@@ -1,1 +1,1 @@
-"""Aplikacijski sloj za interaktivno testiranje sustava preporuka."""
+"""PageTone application layer (FastAPI web studio and CLI)."""

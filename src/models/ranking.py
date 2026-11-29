@@ -1,16 +1,15 @@
-"""Hibridno bodovanje i MMR rangiranje s kontrolom raznolikosti izvođača i žanrova."""
+"""Hybrid z-score fusion and Maximal Marginal Relevance (MMR) diversification."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
 import numpy as np
-import pandas as pd
 
 from src.config import AUDIO_TARGET_FEATURES
 
-# Empirijske težine audio značajki proporcionalne Pearson r iz 5-fold CV (Korak 3)
-# Redoslijed: [valence, energy, acousticness, danceability, loudness, tempo]
+# Empirical audio feature weights proportional to 5-fold CV Pearson r (Step 3)
+# Order: [valence, energy, acousticness, danceability, loudness, tempo]
 DEFAULT_CV_AUDIO_WEIGHTS: dict[str, float] = {
     "valence": 0.4935,
     "energy": 0.5625,
@@ -23,33 +22,33 @@ DEFAULT_CV_AUDIO_WEIGHTS: dict[str, float] = {
 
 @dataclass(frozen=True)
 class RankingConfig:
-    """Hiperparametri hibridnog bodovanja i MMR diverzifikacije."""
+    """Hyperparameters controlling hybrid scoring and MMR diversification."""
 
     weight_audio: float = 0.48
     weight_semantic: float = 0.47
     weight_popularity: float = 0.05
-    semantic_book_share: float = 0.70  # Omjer direktnog book embeddinga vs. mood embeddinga
-    audio_rbf_sigma: float = 1.10      # Širina RBF jezgre u ponderiranom z-score audio prostoru
+    semantic_book_share: float = 0.70  # Direct book embedding vs. mood-projected embedding share
+    audio_rbf_sigma: float = 1.10      # RBF kernel bandwidth in weighted z-score audio space
     use_mmr: bool = True
-    mmr_lambda: float = 0.75           # Balans relevantnosti (1.0) i raznolikosti (0.0)
+    mmr_lambda: float = 0.75           # Relevance (1.0) vs. diversity (0.0) trade-off
     mmr_pool_size: int = 250
     max_per_artist: int = 1
 
     def validate(self) -> None:
         total = self.weight_audio + self.weight_semantic + self.weight_popularity
         if total <= 0:
-            raise ValueError("Zbroj težina rangiranja mora biti pozitivan.")
+            raise ValueError("Sum of ranking weights must be positive.")
         if not (0.0 <= self.mmr_lambda <= 1.0):
-            raise ValueError("mmr_lambda mora biti u intervalu [0, 1].")
+            raise ValueError("mmr_lambda must be in [0, 1].")
         if self.max_per_artist < 1:
-            raise ValueError("max_per_artist mora biti barem 1.")
+            raise ValueError("max_per_artist must be at least 1.")
 
 
 def get_normalized_audio_weights(
     feature_names: tuple[str, ...] | list[str] = AUDIO_TARGET_FEATURES,
     custom_weights: dict[str, float] | None = None,
 ) -> np.ndarray:
-    """Vraća normalizirani vektor težina audio značajki čiji je zbroj 1."""
+    """Returns a normalized audio-feature weight vector summing to 1."""
     source = custom_weights or DEFAULT_CV_AUDIO_WEIGHTS
     raw = np.array([max(float(source.get(f, 0.1)), 0.0) for f in feature_names], dtype=np.float32)
     total = float(raw.sum())
@@ -59,7 +58,7 @@ def get_normalized_audio_weights(
 
 
 def _tail_preserving_minmax(values: np.ndarray) -> np.ndarray:
-    """Skalira niz u [0, 1] bez rezanja gornjeg repa (čuva punu rezoluciju najboljih kandidata)."""
+    """Scales values into [0, 1] without clipping the upper tail (preserves top-rank resolution)."""
     if values.size == 0:
         return values.astype(np.float32)
     lo = float(np.percentile(values, 5.0))
@@ -70,7 +69,7 @@ def _tail_preserving_minmax(values: np.ndarray) -> np.ndarray:
 
 
 def _zscore(values: np.ndarray) -> np.ndarray:
-    """Standardizira signal za pravedno spajanje bez gubitka razlučivosti na vrhu rang-liste."""
+    """Standardizes a signal for balanced cross-modal fusion without upper-tail saturation."""
     if values.size == 0:
         return values.astype(np.float32)
     mean = float(np.mean(values))
@@ -88,25 +87,16 @@ def compute_hybrid_scores(
     config: RankingConfig,
     audio_weights: np.ndarray | None = None,
 ) -> dict[str, np.ndarray]:
-    """Izračunava komponente sličnosti i konačni hibridni rezultat za sve kandidate.
-
-    Returns:
-        Rječnik nizova duljine N_candidates:
-        - `audio_sim`: RBF sličnost u ponderiranom z-score audio prostoru (0, 1]
-        - `audio_cosine`: Kosinusna sličnost u ponderiranom audio prostoru [-1, 1] (za evaluaciju)
-        - `semantic_raw`: Sirova kosinusna sličnost (book + mood ↔ spotify text)
-        - `audio_norm`, `semantic_norm`, `popularity_norm`: Uravnotežene komponente u [0, 1]
-        - `final_score`: Ponderirani konačni rezultat
-    """
+    """Computes audio proximity, semantic similarity, and fused hybrid scores for candidates."""
     config.validate()
     w = audio_weights if audio_weights is not None else get_normalized_audio_weights()
 
-    # 1. Audio bliskost (ponderirana RBF sličnost u z-score prostoru)
+    # 1. Weighted RBF proximity in standardized audio space
     diff = cand_audio_scaled - target_audio_scaled[None, :]
     weighted_dist = np.sqrt(np.sum(w[None, :] * (diff ** 2), axis=1)).astype(np.float32)
     audio_sim = np.exp(-weighted_dist / max(config.audio_rbf_sigma, 1e-6)).astype(np.float32)
 
-    # Također računamo kosinusnu sličnost u ponderiranom audio prostoru (korisno za Korak 5)
+    # Weighted cosine similarity in target audio space (used for reporting & evaluation)
     sqrt_w = np.sqrt(w)
     t_w = target_audio_scaled * sqrt_w
     c_w = cand_audio_scaled * sqrt_w[None, :]
@@ -114,14 +104,14 @@ def compute_hybrid_scores(
     c_norms = np.clip(np.linalg.norm(c_w, axis=1), 1e-8, None)
     audio_cosine = ((c_w @ t_w) / (c_norms * t_norm)).astype(np.float32)
 
-    # 2. Semantička sličnost (izravni opis knjige + MuSe emocionalni vektor ↔ Spotify tekst/žanr/tagovi)
+    # 2. Semantic cosine similarity (direct book text + MuSe mood vector <-> Spotify text)
     book_sim = (cand_text_embeddings @ book_embedding).astype(np.float32)
     mood_sim = (cand_text_embeddings @ mood_embedding).astype(np.float32)
     semantic_raw = (
         config.semantic_book_share * book_sim + (1.0 - config.semantic_book_share) * mood_sim
     ).astype(np.float32)
 
-    # 3. Uravnoteženo z-score spajanje (bez zasićenja vrha) + [0, 1] skale za prikaz
+    # 3. Balanced z-score fusion + tail-preserving [0, 1] display scales
     audio_norm = _tail_preserving_minmax(audio_sim)
     semantic_norm = _tail_preserving_minmax(semantic_raw)
     popularity_norm = np.clip(cand_popularity.astype(np.float32) / 100.0, 0.0, 1.0)
@@ -146,7 +136,7 @@ def compute_hybrid_scores(
 
 
 def _primary_artist(artists_str: str) -> str:
-    """Izdvaja primarnog izvođača iz Spotify stringa (npr. 'Artist A;Artist B' -> 'artist a')."""
+    """Extracts the primary artist name from a semicolon-delimited Spotify artist string."""
     if not artists_str:
         return ""
     return str(artists_str).split(";")[0].strip().lower()
@@ -160,11 +150,7 @@ def select_diverse_top_k(
     top_k: int = 10,
     config: RankingConfig = RankingConfig(),
 ) -> np.ndarray:
-    """Odabire top-K kandidata pomoću MMR diverzifikacije i ograničenja broja pjesama po izvođaču.
-
-    Returns:
-        Indeksi odabranih zapisa unutar filtriranog skupa kandidata (duljine <= top_k).
-    """
+    """Selects Top-K candidates via MMR diversification and a per-artist cap."""
     n_cand = len(final_scores)
     if n_cand == 0 or top_k <= 0:
         return np.array([], dtype=np.int64)
@@ -189,7 +175,7 @@ def select_diverse_top_k(
                 break
         return np.array(selected, dtype=np.int64)
 
-    # Priprema matrice sličnosti parova u poolu (50% semantička + 50% audio sličnost)
+    # Pairwise similarity matrix inside the candidate pool (50% semantic + 50% audio)
     pool_scores = final_scores[pool_idx]
     pool_text = cand_text_embeddings[pool_idx]
     pool_audio = cand_audio_scaled[pool_idx]

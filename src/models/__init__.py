@@ -1,4 +1,4 @@
-"""Modul za filtriranje, hibridno MMR rangiranje i objašnjenja preporuka (Korak 4)."""
+"""Candidate filtering, hybrid MMR ranking, and explanation generation (Step 4)."""
 
 from src.models.explainer import build_track_explanation
 from src.models.filtering import MusicFilterConfig, VocalMode, build_candidate_mask

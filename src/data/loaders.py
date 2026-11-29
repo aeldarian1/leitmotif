@@ -1,4 +1,4 @@
-"""Funkcije za sigurno učitavanje i validaciju izvornih i očišćenih skupova podataka."""
+"""Safe loading and schema validation for raw and cleaned datasets."""
 
 from __future__ import annotations
 
@@ -22,28 +22,28 @@ from src.config import (
 
 
 def _validate_columns(df: pd.DataFrame, required_columns: Iterable[str], dataset_name: str) -> None:
-    """Provjerava postoje li svi očekivani stupci u učitanom DataFrameu."""
+    """Verifies that all expected columns exist in the loaded DataFrame."""
     missing = [col for col in required_columns if col not in df.columns]
     if missing:
         raise ValueError(
-            f"Dataset '{dataset_name}' ne sadrži očekivane stupce: {missing}. "
-            f"Pronađeni stupci: {list(df.columns)}"
+            f"Dataset '{dataset_name}' is missing required columns: {missing}. "
+            f"Found columns: {list(df.columns)}"
         )
 
 
 def load_raw_goodreads(path: Path = GOODREADS_RAW_PATH) -> pd.DataFrame:
-    """Učitava izvorni Goodreads Best Books Ever CSV skup podataka."""
+    """Loads the raw Goodreads Best Books Ever CSV dataset."""
     if not path.exists():
-        raise FileNotFoundError(f"Goodreads datoteka nije pronađena na putanji: {path}")
+        raise FileNotFoundError(f"Goodreads file not found at: {path}")
     df = pd.read_csv(path, low_memory=False)
     _validate_columns(df, GOODREADS_KEEP_COLUMNS, "Goodreads")
     return df
 
 
 def load_raw_spotify(path: Path = SPOTIFY_RAW_PATH) -> pd.DataFrame:
-    """Učitava izvorni Spotify Tracks CSV skup podataka."""
+    """Loads the raw Spotify Tracks CSV dataset."""
     if not path.exists():
-        raise FileNotFoundError(f"Spotify datoteka nije pronađena na putanji: {path}")
+        raise FileNotFoundError(f"Spotify file not found at: {path}")
     df = pd.read_csv(path, low_memory=False)
     unnamed_cols = [c for c in df.columns if c.startswith("Unnamed:") or c == ""]
     if unnamed_cols:
@@ -53,29 +53,29 @@ def load_raw_spotify(path: Path = SPOTIFY_RAW_PATH) -> pd.DataFrame:
 
 
 def load_raw_muse(path: Path = MUSE_RAW_PATH) -> pd.DataFrame:
-    """Učitava izvorni MuSe (The Musical Sentiment Dataset) CSV skup podataka."""
+    """Loads the raw MuSe (Musical Sentiment) CSV dataset."""
     if not path.exists():
-        raise FileNotFoundError(f"MuSe datoteka nije pronađena na putanji: {path}")
+        raise FileNotFoundError(f"MuSe file not found at: {path}")
     df = pd.read_csv(path, low_memory=False)
     _validate_columns(df, MUSE_KEEP_COLUMNS, "MuSe")
     return df
 
 
 def load_clean_goodreads(path: Path = GOODREADS_CLEAN_PATH) -> pd.DataFrame:
-    """Učitava očišćeni Goodreads Parquet skup podataka."""
+    """Loads the cleaned Goodreads Parquet table."""
     return pd.read_parquet(path)
 
 
 def load_clean_spotify(path: Path = SPOTIFY_CLEAN_PATH) -> pd.DataFrame:
-    """Učitava očišćeni Spotify Parquet skup podataka."""
+    """Loads the cleaned Spotify Parquet table."""
     return pd.read_parquet(path)
 
 
 def load_clean_muse(path: Path = MUSE_CLEAN_PATH) -> pd.DataFrame:
-    """Učitava očišćeni MuSe Parquet skup podataka."""
+    """Loads the cleaned MuSe Parquet table."""
     return pd.read_parquet(path)
 
 
 def load_spotify_muse_bridge(path: Path = SPOTIFY_MUSE_BRIDGE_PATH) -> pd.DataFrame:
-    """Učitava spojeni Spotify–MuSe skup podataka za međumodalno mapiranje."""
+    """Loads the joined Spotify–MuSe bridge table used for cross-modal training."""
     return pd.read_parquet(path)

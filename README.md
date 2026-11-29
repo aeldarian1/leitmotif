@@ -1,5 +1,9 @@
 # PageTone — Cross-Modal Literary Soundtrack Recommender
 
+[![CI](https://github.com/aeldarian1/pagetone/actions/workflows/ci.yml/badge.svg)](https://github.com/aeldarian1/pagetone/actions/workflows/ci.yml)
+![Python 3.11](https://img.shields.io/badge/python-3.11-blue.svg)
+![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)
+
 **PageTone** is an end-to-end cross-modal machine learning recommendation system that maps the semantic content, genre profile, and emotional atmosphere of a book (from a 39k Goodreads catalog or arbitrary user text) to a ranked, diverse Spotify soundtrack with instrumental/vocal filtering and transparent match explanations.
 
 ---
@@ -98,6 +102,8 @@ A hybrid model (`0.85 × RidgeCV + 0.15 × cosine k-NN`) trained on the Spotify�
 │   ├── features/                   # Text formatting, Sentence-BERT encoding, audio mapper
 │   ├── models/                     # Filtering, hybrid MMR ranking, explainer, recommender facade
 │   └── evaluation/                 # Metrics, 100-book ablation benchmark, plots
+├── tests/                          # Unit tests (pytest) covering data, ranking, metrics, projection
+├── .github/workflows/ci.yml        # GitHub Actions CI workflow
 ├── LICENSE
 ├── README.md
 └── requirements.txt

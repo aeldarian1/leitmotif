@@ -1,1 +1,1 @@
-"""Glavni paket za međumodalni sustav preporuke glazbe iz književnih djela."""
+"""PageTone — Cross-modal literary soundtrack recommender package."""

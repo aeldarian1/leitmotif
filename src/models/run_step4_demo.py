@@ -1,4 +1,4 @@
-"""Demonstracijska skripta za Korak 4: testiranje filtra, rangiranja i objašnjenja."""
+"""Step 4 demo script verifying filtering, hybrid MMR ranking, and match explanations."""
 
 from __future__ import annotations
 
@@ -10,12 +10,12 @@ def _print_result(res, show_explanations: int = 2) -> None:
     ta = info["target_audio"]
     print("=" * 95)
     print(
-        f"KNJIGA: {info['title']} | Način: {res.filter_config.vocal_mode.upper()} "
-        f"| Kandidata: {res.candidate_pool_size:,}"
+        f"BOOK: {info['title']} | Mode: {res.filter_config.vocal_mode.upper()} "
+        f"| Candidates: {res.candidate_pool_size:,}"
     )
-    print(f"Žanrovi: {info['genres'][:100]}")
+    print(f"Genres: {info['genres'][:100]}")
     print(
-        f"Top emocije: {', '.join(info['top_moods'])} | Ciljni audio: "
+        f"Top moods: {', '.join(info['top_moods'])} | Target audio: "
         f"val={ta['valence']:.2f}, eng={ta['energy']:.2f}, aco={ta['acousticness']:.2f}, tmp={ta['tempo']:.0f}"
     )
     print("-" * 95)
@@ -34,7 +34,7 @@ def _print_result(res, show_explanations: int = 2) -> None:
     preview["track_name"] = preview["track_name"].str.slice(0, 28)
     preview["artists"] = preview["artists"].str.slice(0, 22)
     print(preview.to_string(index=False))
-    print("\nPrimjeri objašnjenja:")
+    print("\nSample explanations:")
     for _, row in res.recommendations.head(show_explanations).iterrows():
         print(f"  #{int(row['rank'])} {row['track_name']} — {row['artists']}:")
         print(f"     {row['explanation']}")
@@ -43,7 +43,6 @@ def _print_result(res, show_explanations: int = 2) -> None:
 def main() -> None:
     rec = BookMusicRecommender()
 
-    # 1. Poznati naslovi s različitim korisničkim filtrima (instrumental vs vocal vs all)
     for title, mode in [
         ("Dracula", "instrumental"),
         ("1984", "instrumental"),
@@ -54,7 +53,6 @@ def main() -> None:
         result = rec.recommend_for_book_title(title, top_k=5, vocal_mode=mode)
         _print_result(result, show_explanations=2)
 
-    # 2. Test slobodnog teksta (knjiga izvan baze)
     custom_result = rec.recommend_for_text(
         title="Nocturne of the Glass City",
         genres="Cyberpunk, Noir, Mystery, Science Fiction",
