@@ -1,8 +1,12 @@
 # PageTone — Cross-Modal Literary Soundtrack Recommender
 
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-1ed760?style=flat&logo=github)](https://aeldarian1.github.io/pagetone/)
 [![CI](https://github.com/aeldarian1/pagetone/actions/workflows/ci.yml/badge.svg)](https://github.com/aeldarian1/pagetone/actions/workflows/ci.yml)
 ![Python 3.11](https://img.shields.io/badge/python-3.11-blue.svg)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)
+
+> **[Try the Live Interactive Demo → https://aeldarian1.github.io/pagetone/](https://aeldarian1.github.io/pagetone/)**  
+> Explore 100 iconic books & 3 custom-text scenarios with live Instrumental/Vocal switching, SVG audio-profile radar charts, inline Spotify track previews, and full evaluation analytics — zero installation required.
 
 **PageTone** is an end-to-end cross-modal machine learning recommendation system that maps the semantic content, genre profile, and emotional atmosphere of a book (from a 39k Goodreads catalog or arbitrary user text) to a ranked, diverse Spotify soundtrack with instrumental/vocal filtering and transparent match explanations.
 
@@ -113,25 +117,38 @@ A hybrid model (`0.85 × RidgeCV + 0.15 × cosine k-NN`) trained on the Spotify�
 
 ## Quickstart
 
+### Fastest Local Run (Skip Training via Precomputed HF Artifacts)
+
+Precomputed cleaned tables, embeddings, and trained mapper (~221 MB) are publicly hosted at [`Damjanus/pagetone-artifacts`](https://huggingface.co/datasets/Damjanus/pagetone-artifacts):
+
 ```bash
-# 1. Create virtual environment (Python 3.11) and install dependencies
+git clone https://github.com/aeldarian1/pagetone.git
+cd pagetone
 python -m venv .venv
 # Windows PowerShell: .\.venv\Scripts\Activate.ps1
 # Linux / macOS:      source .venv/bin/activate
 pip install -r requirements.txt
 
-# 2. Download public datasets into data/raw/
+# Auto-download precomputed artifacts & launch full 39k-book / custom-text server
+# PowerShell: $env:HF_ARTIFACTS_REPO="Damjanus/pagetone-artifacts"; uvicorn app.api:app --port 8000
+HF_ARTIFACTS_REPO=Damjanus/pagetone-artifacts uvicorn app.api:app --host 127.0.0.1 --port 8000
+```
+
+### Full End-to-End Pipeline from Scratch
+
+```bash
+# 1. Download raw public datasets into data/raw/
 python -m src.data.download_data
 
-# 3. Run the ML pipeline (cleaning, embeddings + CV mapper, evaluation)
+# 2. Run the full ML pipeline (cleaning, embeddings + 5-fold CV mapper, 100-book evaluation)
 python -m src.data.run_step2
 python -m src.features.run_step3
 python -m src.evaluation.run_step5
 
-# 4. Launch the PageTone web application -> http://127.0.0.1:8000
+# 3. Launch the PageTone web application -> http://127.0.0.1:8000
 uvicorn app.api:app --host 127.0.0.1 --port 8000
 
-# 5. Or query directly from the CLI
+# 4. Or query directly from the CLI
 python -m app.cli --title "Dracula" --mode instrumental --top-k 5
 ```
 

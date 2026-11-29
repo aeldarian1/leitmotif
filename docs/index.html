@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PageTone — Live Demo · Cross-Modal Literary Soundtrack Recommender</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;1,9..144,500&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="bg-ambient" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+            <path d="M4 5.5C4 4.67 4.67 4 5.5 4H11v16H5.5C4.67 20 4 19.33 4 18.5v-13Z" stroke="currentColor" stroke-width="1.8"/>
+            <path d="M13 4h5.5c.83 0 1.5.67 1.5 1.5v5.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+            <path d="M16 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z" stroke="#1ed760" stroke-width="1.8"/>
+            <path d="M18 17v-6.5l3-.8v3" stroke="#1ed760" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <div>
+          <span class="brand-name">PageTone</span>
+          <span class="brand-sub">Cross-Modal Literary Soundtrack Engine</span>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" role="tablist">
+        <button class="nav-tab active" data-view="studio" role="tab" aria-selected="true">
+          Recommender Demo
+        </button>
+        <button class="nav-tab" data-view="analytics" role="tab" aria-selected="false">
+          Evaluation &amp; Model
+        </button>
+      </nav>
+
+      <div class="catalog-pills" id="catalog-pills">
+        <a class="pill-stat" href="https://github.com/aeldarian1/pagetone" target="_blank" rel="noopener" style="text-decoration:none;color:#e8a849;">
+          GitHub Repo ↗
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <!-- VIEW 1: LIVE DEMO STUDIO -->
+  <main id="view-studio" class="page-shell active">
+    <section class="hero-compact">
+      <div class="hero-copy">
+        <span class="eyebrow">Interactive Live Demo · Sentence-BERT · MuSe VAD · Spotify Audio Space · MMR</span>
+        <h1>Find the soundtrack that breathes the <em>atmosphere of a book</em>.</h1>
+        <p>
+          Explore precomputed cross-modal soundtracks for <strong>100 iconic books</strong> and <strong>3 atmosphere presets</strong>
+          from our full 39,371-book / 78,162-track engine. Switch between instrumental and vocal filters, compare audio profiles, and preview tracks directly on Spotify.
+        </p>
+      </div>
+    </section>
+
+    <div class="studio-grid">
+      <aside class="panel control-panel">
+        <div class="mode-switch" role="tablist" aria-label="Book input source">
+          <button class="mode-btn active" data-input-mode="catalog">100 Iconic Books</button>
+          <button class="mode-btn" data-input-mode="custom">Custom Presets</button>
+        </div>
+
+        <div id="input-catalog" class="input-section active">
+          <label class="field-label" for="book-search">Search 100 iconic literary titles</label>
+          <div class="search-wrap">
+            <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none">
+              <circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/>
+              <path d="m20 20-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+            <input
+              id="book-search"
+              type="text"
+              placeholder="e.g. Dracula, 1984, Dune, Harry Potter, Austen…"
+              autocomplete="off"
+            />
+            <button id="clear-search" class="clear-btn hidden" title="Clear search" aria-label="Clear">×</button>
+          </div>
+          <div id="search-results" class="search-dropdown hidden"></div>
+
+          <div class="featured-block">
+            <div class="block-head">Featured Titles (1-Click)</div>
+            <div id="featured-chips" class="featured-grid"></div>
+          </div>
+        </div>
+
+        <div id="input-custom" class="input-section">
+          <div class="block-head">Precomputed Custom-Text Scenarios</div>
+          <div class="preset-row">
+            <button class="preset-chip" data-preset="cyberpunk">Cyberpunk Noir</button>
+            <button class="preset-chip" data-preset="cozy">Autumn Fantasy</button>
+            <button class="preset-chip" data-preset="gothic">Gothic Mystery</button>
+          </div>
+
+          <label class="field-label" for="custom-title">Book Title</label>
+          <input id="custom-title" type="text" readonly />
+
+          <label class="field-label" for="custom-genres">Genres / Tags</label>
+          <input id="custom-genres" type="text" readonly />
+
+          <label class="field-label" for="custom-desc">Synopsis / Mood Description</label>
+          <textarea id="custom-desc" rows="5" readonly></textarea>
+
+          <p class="toolbar-sub" style="margin-top:10px;font-size:0.76rem;">
+            Want to encode brand-new free-form text or search all 39,371 books?
+            Run the local FastAPI backend from <a href="https://github.com/aeldarian1/pagetone" target="_blank" rel="noopener" style="color:#e8a849;">GitHub</a>.
+          </p>
+        </div>
+
+        <hr class="divider" />
+
+        <div class="control-group">
+          <label class="field-label">Music Filter</label>
+          <div class="segmented" id="vocal-segmented">
+            <button class="seg-btn active" data-vocal="instrumental">🎹 Instrumental</button>
+            <button class="seg-btn" data-vocal="vocal">🎤 Vocal</button>
+            <button class="seg-btn" data-vocal="all">🎧 All</button>
+          </div>
+        </div>
+
+        <div class="control-group" style="margin-top:8px;">
+          <label class="field-label" for="top-k-select">Playlist Size</label>
+          <select id="top-k-select">
+            <option value="5">Top 5</option>
+            <option value="10" selected>Top 10</option>
+          </select>
+        </div>
+
+        <div id="form-error" class="alert-error hidden"></div>
+      </aside>
+
+      <section class="results-stage">
+        <div id="stage-empty" class="panel empty-stage">
+          <div class="empty-icon">♪</div>
+          <h2>Loading PageTone Demo…</h2>
+          <p>Fetching precomputed embeddings, audio profiles, and soundtracks.</p>
+        </div>
+
+        <div id="stage-content" class="hidden">
+          <div class="panel book-telemetry-card">
+            <div class="book-overview">
+              <div id="book-cover-wrap" class="book-cover-wrap">
+                <img id="book-cover" alt="Book cover" />
+                <div id="book-cover-fallback" class="cover-fallback hidden">📖</div>
+              </div>
+              <div class="book-meta">
+                <div class="book-meta-top">
+                  <span id="book-source-badge" class="badge-amber">Goodreads Catalog</span>
+                  <span id="book-rating-badge" class="badge-subtle hidden"></span>
+                  <span class="badge-mono">Static Live Demo</span>
+                </div>
+                <h2 id="result-title" class="book-title"></h2>
+                <div id="result-author" class="book-author"></div>
+                <div id="result-genres" class="genre-tags"></div>
+                <p id="result-desc" class="book-desc"></p>
+                <div class="mood-strip">
+                  <span class="mood-label">Detected Atmosphere (MuSe):</span>
+                  <div id="result-moods" class="mood-chips"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="telemetry-split">
+              <div class="radar-card">
+                <div class="card-subtitle">Target Book Profile vs. Playlist Mean</div>
+                <div id="radar-container" class="radar-container"></div>
+                <div class="radar-legend">
+                  <span><i class="dot dot-book"></i>Book Target</span>
+                  <span><i class="dot dot-rec"></i>Recommended Playlist</span>
+                </div>
+              </div>
+              <div class="kpi-grid" id="kpi-grid"></div>
+            </div>
+          </div>
+
+          <div id="spotify-dock" class="panel spotify-dock hidden">
+            <div class="dock-head">
+              <div>
+                <span class="dock-eyebrow">Now Previewing (Spotify Embed)</span>
+                <div id="dock-track-title" class="dock-title"></div>
+              </div>
+              <button id="dock-close" class="btn-ghost" title="Close player">Close ×</button>
+            </div>
+            <iframe
+              id="spotify-iframe"
+              style="border-radius:12px"
+              width="100%"
+              height="152"
+              frameborder="0"
+              allowfullscreen=""
+              allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+              loading="lazy"
+            ></iframe>
+          </div>
+
+          <div class="playlist-toolbar">
+            <div>
+              <h3>Ranked Soundtrack</h3>
+              <span id="playlist-subtitle" class="toolbar-sub"></span>
+            </div>
+            <div class="toolbar-actions">
+              <button id="btn-export-csv" class="btn-secondary">Export CSV</button>
+              <button id="btn-export-json" class="btn-secondary">Export JSON</button>
+            </div>
+          </div>
+
+          <div id="track-list" class="track-list"></div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- VIEW 2: EVALUATION & MODEL -->
+  <main id="view-analytics" class="page-shell">
+    <section class="hero-compact">
+      <div class="hero-copy">
+        <span class="eyebrow">Quantitative Benchmark · 5-Fold CV · 100-Book Ablation Study</span>
+        <h1>Model Architecture &amp; <em>Empirical Evaluation</em>.</h1>
+        <p>
+          Verified metrics across data cleaning, 5-fold cross-validation of the text-to-audio bridge,
+          and a 100-book stratified ablation study comparing baselines against our Hybrid + MMR ranker.
+        </p>
+      </div>
+    </section>
+
+    <div id="eval-kpi-row" class="eval-kpi-row"></div>
+
+    <div class="eval-grid">
+      <section class="panel eval-panel">
+        <div class="panel-header">
+          <h3>Ablation Benchmark (100 Stratified Books, Top-10)</h3>
+          <span class="badge-subtle">Full System: Hybrid + MMR</span>
+        </div>
+        <div class="table-scroll">
+          <table class="data-table" id="ablation-table"></table>
+        </div>
+      </section>
+
+      <section class="panel eval-panel">
+        <div class="panel-header">
+          <h3>5-Fold CV: Text + VAD → Spotify Audio Features</h3>
+          <span class="badge-subtle">Spotify–MuSe Bridge (n = 1,947)</span>
+        </div>
+        <div class="table-scroll">
+          <table class="data-table" id="cv-table"></table>
+        </div>
+      </section>
+    </div>
+
+    <section class="panel eval-panel" style="margin-top: 20px;">
+      <div class="panel-header">
+        <h3>Filter Compliance &amp; Performance Across Modes (All / Instrumental / Vocal)</h3>
+        <span class="badge-emerald">100% Filter Compliance</span>
+      </div>
+      <div class="table-scroll">
+        <table class="data-table" id="modes-table"></table>
+      </div>
+    </section>
+
+    <section class="gallery-section">
+      <div class="playlist-toolbar">
+        <div>
+          <h3>Diagnostic &amp; Evaluation Figures</h3>
+          <span class="toolbar-sub">Click any chart to inspect full resolution</span>
+        </div>
+      </div>
+      <div id="figures-gallery" class="figures-gallery"></div>
+    </section>
+  </main>
+
+  <div id="lightbox" class="lightbox hidden" role="dialog" aria-modal="true">
+    <div class="lightbox-inner">
+      <div class="lightbox-head">
+        <span id="lightbox-title"></span>
+        <button id="lightbox-close" class="btn-ghost">Close ×</button>
+      </div>
+      <img id="lightbox-img" alt="Full resolution figure" />
+    </div>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
