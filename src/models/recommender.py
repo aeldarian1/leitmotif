@@ -11,12 +11,16 @@ import pandas as pd
 from src.config import (
     AUDIO_TARGET_FEATURES,
     BOOK_EMBEDDINGS_PATH,
+    BOOK_JOINT_EMBEDDINGS_PATH,
     BOOK_TARGET_PROFILES_PATH,
     CROSSMODAL_MAPPER_PATH,
     DEFAULT_EMBEDDING_MODEL,
+    DUAL_ENCODER_MODEL_PATH,
+    DUAL_ENCODER_PREPROC_PATH,
     MUSE_SEED_EMBEDDINGS_PATH,
     MUSE_SEED_PROFILES_PATH,
     SPOTIFY_AUDIO_SCALED_PATH,
+    SPOTIFY_JOINT_EMBEDDINGS_PATH,
     SPOTIFY_PRED_MOOD_PATH,
     SPOTIFY_TEXT_EMBEDDINGS_PATH,
 )
@@ -26,6 +30,11 @@ from src.data.loaders import (
     load_spotify_muse_bridge,
 )
 from src.features.audio_features import CrossModalAudioMapper, project_embeddings_to_mood_seeds
+from src.features.dual_encoder import (
+    DualEncoderPreprocessor,
+    load_dual_encoder_checkpoint,
+    predict_dual_encoder_mood,
+)
 from src.features.embeddings import encode_texts, load_embedding_model
 from src.features.text_builders import format_single_book_text
 from src.models.explainer import build_track_explanation
@@ -80,6 +89,19 @@ class BookMusicRecommender:
             if SPOTIFY_PRED_MOOD_PATH.exists()
             else None
         )
+        # v3 PyTorch Contrastive Dual-Encoder 256D joint space embeddings (fast contiguous BLAS)
+        self.book_joint_embeddings = (
+            np.ascontiguousarray(np.load(BOOK_JOINT_EMBEDDINGS_PATH), dtype=np.float32)
+            if BOOK_JOINT_EMBEDDINGS_PATH.exists()
+            else None
+        )
+        self.spotify_joint_embeddings = (
+            np.ascontiguousarray(np.load(SPOTIFY_JOINT_EMBEDDINGS_PATH), dtype=np.float32)
+            if SPOTIFY_JOINT_EMBEDDINGS_PATH.exists()
+            else None
+        )
+        self._dual_encoder_model = None
+        self._dual_encoder_preproc: DualEncoderPreprocessor | None = None
         self.seed_embeddings = np.load(MUSE_SEED_EMBEDDINGS_PATH).astype(np.float32, copy=False)
         self.mapper = CrossModalAudioMapper.load(CROSSMODAL_MAPPER_PATH)
         cv_weights = getattr(self.mapper, "feature_cv_weights", None) or None
@@ -100,6 +122,17 @@ class BookMusicRecommender:
         if self._embedding_model is None:
             self._embedding_model = load_embedding_model(self.embedding_model_name)
         return self._embedding_model
+
+    def _get_dual_encoder(self):
+        """Lazily loads the PyTorch Dual-Encoder checkpoint and preprocessor for free-text queries."""
+        if (
+            self._dual_encoder_model is None
+            and DUAL_ENCODER_MODEL_PATH.exists()
+            and DUAL_ENCODER_PREPROC_PATH.exists()
+        ):
+            self._dual_encoder_model = load_dual_encoder_checkpoint(DUAL_ENCODER_MODEL_PATH)
+            self._dual_encoder_preproc = DualEncoderPreprocessor.load(DUAL_ENCODER_PREPROC_PATH)
+        return self._dual_encoder_model, self._dual_encoder_preproc
 
     def find_book_index(self, title_query: str) -> int:
         """Pronalazi indeks knjige u Goodreads bazi (točno ili djelomično podudaranje po popularnosti)."""
@@ -132,6 +165,7 @@ class BookMusicRecommender:
         top_k: int = 10,
         filter_config: MusicFilterConfig | None = None,
         ranking_config: RankingConfig | None = None,
+        book_joint_embedding: np.ndarray | None = None,
     ) -> RecommendationResult:
         f_cfg = filter_config or MusicFilterConfig()
         r_cfg = ranking_config or RankingConfig()
@@ -159,6 +193,11 @@ class BookMusicRecommender:
             if self.spotify_pred_mood_embeddings is not None
             else None
         )
+        cand_joint_sim = (
+            (self.spotify_joint_embeddings @ book_joint_embedding.astype(np.float32, copy=False))[cand_indices]
+            if (self.spotify_joint_embeddings is not None and book_joint_embedding is not None)
+            else None
+        )
 
         scores = compute_hybrid_scores(
             target_audio_scaled=target_audio_scaled,
@@ -171,6 +210,7 @@ class BookMusicRecommender:
             audio_weights=self.audio_weights,
             precomputed_book_sim=cand_book_sim,
             precomputed_emotion_sim=cand_emotion_sim,
+            precomputed_joint_sim=cand_joint_sim,
         )
 
         # Slice 2D embeddings ONLY for the top MMR pool (250 rows instead of 269,000 rows!)
@@ -218,6 +258,7 @@ class BookMusicRecommender:
         recs["audio_sim"] = np.round(scores["audio_sim"][selected_rel], 4)
         recs["audio_cosine"] = np.round(scores["audio_cosine"][selected_rel], 4)
         recs["semantic_raw"] = np.round(scores["semantic_raw"][selected_rel], 4)
+        recs["joint_sim"] = np.round(scores["joint_sim"][selected_rel], 4)
         recs["audio_score"] = np.round(scores["audio_norm"][selected_rel], 4)
         recs["semantic_score"] = np.round(scores["semantic_norm"][selected_rel], 4)
         recs["final_score"] = np.round(scores["final_score"][selected_rel], 4)
@@ -286,6 +327,11 @@ class BookMusicRecommender:
             "top_moods": list(top_seeds[0][:5]),
             "target_audio": target_audio_raw,
         }
+        book_joint_vec = (
+            self.book_joint_embeddings[book_index]
+            if self.book_joint_embeddings is not None
+            else None
+        )
         return self._recommend_from_vectors(
             book_info=book_info,
             book_embedding=book_emb,
@@ -295,6 +341,7 @@ class BookMusicRecommender:
             top_k=top_k,
             filter_config=f_cfg,
             ranking_config=ranking_config,
+            book_joint_embedding=book_joint_vec,
         )
 
     def recommend_for_book_title(
@@ -349,12 +396,19 @@ class BookMusicRecommender:
         genres_display = ", ".join(genres) if isinstance(genres, list) else str(genres)
         book_info = {
             "source": "custom_text",
-            "title": title or "(Vlastiti unos)",
+            "title": title or "(Custom Input)",
             "author": "",
             "genres": genres_display,
             "top_moods": list(top_seeds[0][:5]),
             "target_audio": target_audio_raw,
         }
+        dual_model, dual_preproc = self._get_dual_encoder()
+        book_joint_vec = None
+        if dual_model is not None and dual_preproc is not None:
+            mood_x = dual_preproc.transform_mood(mood_emb, pred_vad)
+            z_mood, _, _ = predict_dual_encoder_mood(dual_model, mood_x)
+            book_joint_vec = z_mood[0]
+
         return self._recommend_from_vectors(
             book_info=book_info,
             book_embedding=book_emb,
@@ -364,4 +418,5 @@ class BookMusicRecommender:
             top_k=top_k,
             filter_config=f_cfg,
             ranking_config=ranking_config,
+            book_joint_embedding=book_joint_vec,
         )

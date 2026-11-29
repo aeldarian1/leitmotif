@@ -57,7 +57,8 @@ def encode_or_load(
     save_dtype: Any = np.float32,
 ) -> np.ndarray:
     """Loads cached embeddings if row count AND embedding dimension match; otherwise encodes and saves."""
-    expected_dim = model.get_sentence_embedding_dimension()
+    get_dim = getattr(model, "get_embedding_dimension", None) or model.get_sentence_embedding_dimension
+    expected_dim = get_dim()
     if not force_recompute and cache_path.exists():
         cached = np.load(cache_path)
         if cached.shape == (len(texts), expected_dim):

@@ -33,6 +33,8 @@ class RankingConfig:
     mmr_lambda: float = 0.75           # Relevance (1.0) vs. diversity (0.0) trade-off
     mmr_pool_size: int = 250
     max_per_artist: int = 1
+    use_dual_encoder: bool = True      # Use v3 PyTorch 256D Contrastive Dual-Encoder joint space
+    dual_encoder_share: float = 0.50   # Weight of Dual-Encoder vs. direct BGE text inside semantic pillar
 
     def validate(self) -> None:
         total = self.weight_audio + self.weight_semantic + self.weight_popularity
@@ -102,8 +104,9 @@ def compute_hybrid_scores(
     cand_pred_mood_embeddings: np.ndarray | None = None,
     precomputed_book_sim: np.ndarray | None = None,
     precomputed_emotion_sim: np.ndarray | None = None,
+    precomputed_joint_sim: np.ndarray | None = None,
 ) -> dict[str, np.ndarray]:
-    """Computes audio proximity, bidirectional semantic/emotional similarity, and fused hybrid scores."""
+    """Computes audio proximity, v3 Dual-Encoder joint alignment, semantic similarity, and fused hybrid scores."""
     config.validate()
     w = audio_weights if audio_weights is not None else get_normalized_audio_weights()
 
@@ -137,15 +140,30 @@ def compute_hybrid_scores(
             config.semantic_book_share * book_sim + (1.0 - config.semantic_book_share) * mood_sim
         ).astype(np.float32)
 
-    # 3. Balanced z-score fusion + tail-preserving [0, 1] display scales
+    # 3. Balanced z-score fusion (with v3 PyTorch Dual-Encoder isotropic joint space when enabled)
     audio_norm = _tail_preserving_minmax(audio_sim)
-    semantic_norm = _tail_preserving_minmax(semantic_raw)
     popularity_norm = np.clip(cand_popularity.astype(np.float32) / 100.0, 0.0, 1.0)
+
+    if config.use_dual_encoder and precomputed_joint_sim is not None:
+        joint_sim = precomputed_joint_sim.astype(np.float32, copy=False)
+        de_share = float(np.clip(config.dual_encoder_share, 0.0, 1.0))
+        semantic_pillar_z = (
+            de_share * _zscore(joint_sim) + (1.0 - de_share) * _zscore(book_sim)
+        ).astype(np.float32)
+        semantic_norm = _tail_preserving_minmax(semantic_pillar_z)
+    else:
+        joint_sim = (
+            precomputed_joint_sim.astype(np.float32, copy=False)
+            if precomputed_joint_sim is not None
+            else semantic_raw
+        )
+        semantic_pillar_z = _zscore(semantic_raw)
+        semantic_norm = _tail_preserving_minmax(semantic_raw)
 
     w_sum = config.weight_audio + config.weight_semantic + config.weight_popularity
     combined_z = (
         (config.weight_audio / w_sum) * _zscore(audio_sim)
-        + (config.weight_semantic / w_sum) * _zscore(semantic_raw)
+        + (config.weight_semantic / w_sum) * semantic_pillar_z
         + (config.weight_popularity / w_sum) * _zscore(popularity_norm)
     ).astype(np.float32)
     final_score = _tail_preserving_minmax(combined_z)
@@ -154,6 +172,7 @@ def compute_hybrid_scores(
         "audio_sim": audio_sim,
         "audio_cosine": audio_cosine,
         "semantic_raw": semantic_raw,
+        "joint_sim": joint_sim,
         "audio_norm": audio_norm,
         "semantic_norm": semantic_norm,
         "popularity_norm": popularity_norm,

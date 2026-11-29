@@ -1,19 +1,98 @@
-"""Structured text formatters for Goodreads books, MuSe mood seeds, and Spotify tracks."""
+"""Structured text formatters and blurb cleaning for Goodreads books, MuSe moods, and Spotify tracks."""
 
 from __future__ import annotations
 
+import ast
+import re
+
 import pandas as pd
+
+# Regex patterns removing Goodreads marketing boilerplate while preserving plot & atmosphere
+_MARKETING_LINE_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(
+        r"(?i)^\s*(?:an?\s+)?(?:instant\s+)?(?:#\s*1\s+|no\.?\s*1\s+)?(?:new york times|usa today|sunday times|international|national|wall street journal|amazon|goodreads|indie)\b[^.\n]{0,100}\bbestseller\b[^.\n]*[.!?\n]*",
+    ),
+    re.compile(
+        r"(?i)^\s*(?:alternate|alternative)\s+cover\s+edition\s+(?:for|of)\s+isbn[^\n.]*[.\n]*",
+    ),
+    re.compile(
+        r"(?i)^\s*(?:librarian'?s?\s+note|note\s+to\s+readers?|editor'?s?\s+note)\s*:[^\n.]*[.\n]*",
+    ),
+    re.compile(
+        r"(?i)\b(?:over|more\s+than)\s+\d+(?:[.,]\d+)?\s*(?:million|thousand)\s+copies\s+(?:sold|in\s+print)\b[^.\n]*[.]?",
+    ),
+    re.compile(
+        r"(?i)\bnow\s+a\s+major\s+(?:motion\s+picture|netflix|hbo|tv|television|apple\s+tv|amazon)\b[^.\n]*[.]?",
+    ),
+    re.compile(
+        r"(?i)\bwinner\s+of\s+the\s+(?:pulitzer|newbery|booker|national\s+book|hugo|nebula|goodreads\s+choice|costa|carnegie|edgar)\b[^.\n]*[.]?",
+    ),
+    re.compile(
+        r"(?i)\btranslated\s+(?:from\s+the\s+\w+\s+)?into\s+(?:over\s+)?\d+\s+languages\b[^.\n]*[.]?",
+    ),
+)
+
+_WHITESPACE_RE = re.compile(r"\s+")
+
+
+def clean_book_blurb(description: str) -> str:
+    """Strips Goodreads marketing boilerplate (bestseller banners, ISBN notices, tie-ins) from a synopsis.
+
+    Falls back to the original trimmed description if stripping would remove almost everything.
+    """
+    raw = (description or "").strip()
+    if not raw:
+        return ""
+    cleaned = raw
+    for pat in _MARKETING_LINE_PATTERNS:
+        cleaned = pat.sub(" ", cleaned)
+    cleaned = _WHITESPACE_RE.sub(" ", cleaned).strip(" -–—:;,.")
+    if len(cleaned) < 40:
+        return _WHITESPACE_RE.sub(" ", raw)
+    return cleaned
+
+
+def parse_setting_text(setting_raw: str | list[str] | None, max_items: int = 3) -> str:
+    """Parses and deduplicates Goodreads setting lists into a concise phrase."""
+    if setting_raw is None:
+        return ""
+    items: list[str]
+    if isinstance(setting_raw, (list, tuple)):
+        items = [str(x).strip() for x in setting_raw if str(x).strip()]
+    else:
+        raw = str(setting_raw).strip()
+        if not raw or raw in ("[]", "nan", "None"):
+            return ""
+        if raw.startswith("[") and raw.endswith("]"):
+            try:
+                parsed = ast.literal_eval(raw)
+                items = [str(x).strip() for x in parsed if str(x).strip()] if isinstance(parsed, list) else [raw]
+            except (ValueError, SyntaxError):
+                items = [raw]
+        else:
+            items = [p.strip() for p in raw.split(",") if p.strip()]
+
+    deduped: list[str] = []
+    seen: set[str] = set()
+    for item in items:
+        key = item.lower()
+        if key not in seen:
+            seen.add(key)
+            deduped.append(item)
+        if len(deduped) >= max_items:
+            break
+    return "; ".join(deduped)
 
 
 def format_single_book_text(
     title: str,
     description: str,
     genres: str | list[str] | None = None,
-    setting: str | None = None,
+    setting: str | list[str] | None = None,
 ) -> str:
-    """Formats a book's metadata and description for Sentence-BERT encoding.
+    """Formats a book's metadata, setting, and cleaned synopsis for Sentence-BERT encoding.
 
-    Genres are placed ahead of the synopsis so they remain inside the transformer's
+    Genres and setting are placed ahead of the synopsis so they remain inside the transformer's
     context window even for long descriptions.
     """
     parts: list[str] = []
@@ -28,11 +107,11 @@ def format_single_book_text(
     if genres_clean:
         parts.append(f"Genres: {genres_clean}.")
 
-    setting_clean = (setting or "").strip()
-    if setting_clean and setting_clean != "[]":
+    setting_clean = parse_setting_text(setting)
+    if setting_clean:
         parts.append(f"Setting: {setting_clean}.")
 
-    desc_clean = (description or "").strip()
+    desc_clean = clean_book_blurb(description)
     if desc_clean:
         parts.append(f"Description: {desc_clean}")
 
@@ -40,13 +119,18 @@ def format_single_book_text(
 
 
 def build_book_texts(books_df: pd.DataFrame) -> list[str]:
-    """Builds formatted semantic texts for all cleaned Goodreads books."""
+    """Builds formatted semantic texts (including setting and cleaned blurbs) for all Goodreads books."""
     titles = books_df["title"].fillna("").astype(str).tolist()
     genres = books_df["genres_text"].fillna("").astype(str).tolist()
     descriptions = books_df["description"].fillna("").astype(str).tolist()
+    settings = (
+        books_df["setting"].fillna("").astype(str).tolist()
+        if "setting" in books_df.columns
+        else [""] * len(books_df)
+    )
     return [
-        format_single_book_text(title=t, genres=g, description=d)
-        for t, g, d in zip(titles, genres, descriptions)
+        format_single_book_text(title=t, genres=g, setting=s, description=d)
+        for t, g, s, d in zip(titles, genres, settings, descriptions)
     ]
 
 

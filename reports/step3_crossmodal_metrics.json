@@ -1,5 +1,5 @@
 {
-  "version": "v2",
+  "version": "v3",
   "device_used": "cuda",
   "embedding_model": "BAAI/bge-base-en-v1.5",
   "active_mood_anchors": 247,
@@ -8,9 +8,17 @@
       39371,
       768
     ],
+    "book_joint": [
+      39371,
+      256
+    ],
     "spotify_text": [
       268954,
       768
+    ],
+    "spotify_joint": [
+      268954,
+      256
     ],
     "spotify_pred_mood": [
       268954,
@@ -177,6 +185,42 @@
             "mae_raw": 23.9723
           }
         }
+      },
+      "pytorch_dual_encoder": {
+        "macro_r2": 0.1764,
+        "macro_pearson_r": 0.4061,
+        "per_feature": {
+          "valence": {
+            "r2": 0.2174,
+            "pearson_r": 0.4688,
+            "mae_raw": 0.1861
+          },
+          "energy": {
+            "r2": 0.2809,
+            "pearson_r": 0.5328,
+            "mae_raw": 0.1828
+          },
+          "acousticness": {
+            "r2": 0.2058,
+            "pearson_r": 0.4611,
+            "mae_raw": 0.2527
+          },
+          "danceability": {
+            "r2": 0.1465,
+            "pearson_r": 0.3839,
+            "mae_raw": 0.1308
+          },
+          "loudness": {
+            "r2": 0.1998,
+            "pearson_r": 0.4567,
+            "mae_raw": 3.3952
+          },
+          "tempo": {
+            "r2": 0.0079,
+            "pearson_r": 0.1333,
+            "mae_raw": 23.972
+          }
+        }
       }
     }
   },
@@ -186,86 +230,179 @@
     "random_baseline_cosine": 0.9233,
     "lift_over_random": 0.0048
   },
+  "dual_encoder": {
+    "architecture": "PyTorch CrossModalDualEncoder (256D L2 Joint Space, Multi-Positive InfoNCE + Aux Audio/Mode)",
+    "joint_dim": 256,
+    "n_splits": 5,
+    "n_bridge_samples": 17748,
+    "rich_audio_features": [
+      "valence",
+      "energy",
+      "acousticness",
+      "danceability",
+      "loudness",
+      "tempo",
+      "instrumentalness",
+      "speechiness",
+      "liveness",
+      "mode",
+      "key_sin",
+      "key_cos",
+      "time_signature",
+      "log_duration_sec",
+      "valence_x_energy",
+      "minor_darkness",
+      "acoustic_instrumental"
+    ],
+    "median_best_epoch": 14,
+    "oof_mode_accuracy": 0.6667,
+    "heldout_retrieval_benchmark": {
+      "random_baseline": {
+        "n_queries": 3550,
+        "positive_cosine": 0.0007,
+        "random_cosine": 0.0,
+        "cosine_lift": 0.0006,
+        "exact_median_rank_pct": 50.162,
+        "exact_mrr": 0.0026,
+        "exact_recall@10": 0.0029,
+        "exact_recall@50": 0.0145,
+        "exact_recall@100": 0.0296,
+        "mood_precision@10": 0.019,
+        "mood_ndcg@10": 0.0104,
+        "vad_retrieval_mae@10": 1.4145
+      },
+      "bge_text_only": {
+        "n_queries": 3550,
+        "positive_cosine": 0.5532,
+        "random_cosine": 0.5459,
+        "cosine_lift": 0.0073,
+        "exact_median_rank_pct": 42.204,
+        "exact_mrr": 0.0071,
+        "exact_recall@10": 0.0121,
+        "exact_recall@50": 0.0344,
+        "exact_recall@100": 0.0584,
+        "mood_precision@10": 0.0617,
+        "mood_ndcg@10": 0.0425,
+        "vad_retrieval_mae@10": 1.3623
+      },
+      "v2_reverse_ridge": {
+        "n_queries": 3550,
+        "positive_cosine": 0.928,
+        "random_cosine": 0.9233,
+        "cosine_lift": 0.0048,
+        "exact_median_rank_pct": 23.32,
+        "exact_mrr": 0.0111,
+        "exact_recall@10": 0.0193,
+        "exact_recall@50": 0.0628,
+        "exact_recall@100": 0.1068,
+        "mood_precision@10": 0.1121,
+        "mood_ndcg@10": 0.0822,
+        "vad_retrieval_mae@10": 1.2303
+      },
+      "v3_pytorch_dual_encoder": {
+        "n_queries": 3550,
+        "positive_cosine": 0.3535,
+        "random_cosine": 0.2879,
+        "cosine_lift": 0.0657,
+        "exact_median_rank_pct": 16.15,
+        "exact_mrr": 0.0151,
+        "exact_recall@10": 0.0289,
+        "exact_recall@50": 0.1051,
+        "exact_recall@100": 0.1718,
+        "mood_precision@10": 0.1517,
+        "mood_ndcg@10": 0.1097,
+        "vad_retrieval_mae@10": 1.1387
+      }
+    }
+  },
   "sanity_check_books": [
     {
       "title": "The Hobbit, or There and Back Again",
       "author": "J.R.R. Tolkien",
-      "top_moods_short": "earthy, nostalgic, rustic",
-      "top_moods_5": "earthy, nostalgic, rustic, epic, child-like",
-      "pred_valence": 0.34,
-      "pred_energy": 0.501,
-      "pred_acousticness": 0.419,
-      "pred_tempo": 118.8
+      "top_moods_short": "earthy, nostalgic, epic",
+      "top_moods_5": "earthy, nostalgic, epic, rustic, child-like",
+      "pred_valence": 0.318,
+      "pred_energy": 0.508,
+      "pred_acousticness": 0.393,
+      "pred_tempo": 119.8,
+      "pred_mode_major_prob": 0.643
     },
     {
       "title": "Dracula",
       "author": "Bram Stoker, Nina Auerbach (Editor), David J. Skal (Editor)",
-      "top_moods_short": "spooky, macabre, theatrical",
-      "top_moods_5": "spooky, macabre, theatrical, ornate, dramatic",
-      "pred_valence": 0.258,
-      "pred_energy": 0.506,
-      "pred_acousticness": 0.39,
-      "pred_tempo": 118.6
+      "top_moods_short": "macabre, spooky, theatrical",
+      "top_moods_5": "macabre, spooky, theatrical, demonic, atmospheric",
+      "pred_valence": 0.259,
+      "pred_energy": 0.502,
+      "pred_acousticness": 0.421,
+      "pred_tempo": 116.8,
+      "pred_mode_major_prob": 0.541
     },
     {
       "title": "Pride and Prejudice",
       "author": "Jane Austen, Anna Quindlen (Introduction)",
-      "top_moods_short": "romantic, witty, ebullient",
-      "top_moods_5": "romantic, witty, ebullient, noble, graceful",
-      "pred_valence": 0.404,
-      "pred_energy": 0.519,
-      "pred_acousticness": 0.402,
-      "pred_tempo": 121.1
+      "top_moods_short": "witty, humorous, ebullient",
+      "top_moods_5": "witty, humorous, ebullient, romantic, graceful",
+      "pred_valence": 0.512,
+      "pred_energy": 0.623,
+      "pred_acousticness": 0.3,
+      "pred_tempo": 122.9,
+      "pred_mode_major_prob": 0.692
     },
     {
       "title": "1984",
       "author": "George Orwell",
       "top_moods_short": "apocalyptic, austere, scary",
-      "top_moods_5": "apocalyptic, austere, scary, ominous, rebellious",
-      "pred_valence": 0.281,
-      "pred_energy": 0.528,
-      "pred_acousticness": 0.375,
-      "pred_tempo": 119.4
+      "top_moods_5": "apocalyptic, austere, scary, ominous, nihilistic",
+      "pred_valence": 0.278,
+      "pred_energy": 0.549,
+      "pred_acousticness": 0.344,
+      "pred_tempo": 118.5,
+      "pred_mode_major_prob": 0.552
     },
     {
       "title": "The Hunger Games",
       "author": "Suzanne Collins",
-      "top_moods_short": "apocalyptic, defiant, triumphant",
-      "top_moods_5": "apocalyptic, defiant, triumphant, fierce, austere",
-      "pred_valence": 0.326,
-      "pred_energy": 0.627,
-      "pred_acousticness": 0.268,
-      "pred_tempo": 120.8
+      "top_moods_short": "apocalyptic, defiant, austere",
+      "top_moods_5": "apocalyptic, defiant, austere, marching, sprawling",
+      "pred_valence": 0.309,
+      "pred_energy": 0.617,
+      "pred_acousticness": 0.272,
+      "pred_tempo": 121.9,
+      "pred_mode_major_prob": 0.589
     },
     {
       "title": "The Little Prince",
       "author": "Antoine de Saint-Exupéry, Richard Howard (Translator), Ivan Minatti (Translator), Nguyễn Thành Vũ (Illustrator)",
       "top_moods_short": "gentle, precious, child-like",
-      "top_moods_5": "gentle, precious, child-like, animated, earthy",
-      "pred_valence": 0.376,
-      "pred_energy": 0.473,
-      "pred_acousticness": 0.448,
-      "pred_tempo": 116.0
+      "top_moods_5": "gentle, precious, child-like, animated, lyrical",
+      "pred_valence": 0.366,
+      "pred_energy": 0.487,
+      "pred_acousticness": 0.433,
+      "pred_tempo": 116.2,
+      "pred_mode_major_prob": 0.638
     },
     {
       "title": "Dune",
       "author": "Frank Herbert",
       "top_moods_short": "noble, epic, mellow",
-      "top_moods_5": "noble, epic, mellow, sardonic, exotic",
-      "pred_valence": 0.363,
-      "pred_energy": 0.635,
-      "pred_acousticness": 0.259,
-      "pred_tempo": 120.8
+      "top_moods_5": "noble, epic, mellow, sardonic, energetic",
+      "pred_valence": 0.328,
+      "pred_energy": 0.566,
+      "pred_acousticness": 0.319,
+      "pred_tempo": 121.5,
+      "pred_mode_major_prob": 0.631
     },
     {
       "title": "The Shining",
       "author": "Stephen King (Goodreads Author)",
-      "top_moods_short": "spooky, suspenseful, eerie",
-      "top_moods_5": "spooky, suspenseful, eerie, scary, weary",
-      "pred_valence": 0.267,
-      "pred_energy": 0.453,
-      "pred_acousticness": 0.463,
-      "pred_tempo": 116.9
+      "top_moods_short": "spooky, suspenseful, scary",
+      "top_moods_5": "spooky, suspenseful, scary, eerie, weary",
+      "pred_valence": 0.259,
+      "pred_energy": 0.479,
+      "pred_acousticness": 0.437,
+      "pred_tempo": 115.9,
+      "pred_mode_major_prob": 0.553
     }
   ],
   "figure": "reports/figures/05_step3_crossmodal_validation.png"

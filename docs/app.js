@@ -247,28 +247,54 @@ async function loadEvaluationView() {
 
   const s2 = data.step2 || {}, s3 = data.step3 || {}, s5 = data.step5 || {};
   const hybridCv = s3.cross_validation?.models?.hybrid_ensemble || s3.cross_validation?.models?.hybrid_ridge_knn || {};
+  const dualRet = s3.dual_encoder?.heldout_retrieval_benchmark?.v3_pytorch_dual_encoder || {};
   const bestRow = (s5.ablation_results || []).find((r) => r.strategy.includes("Leitmotif")) || {};
 
   $("#eval-kpi-row").innerHTML = [
     { label: "Cleaned Catalog", val: `${(s2.goodreads?.clean_shape?.[0] || 0).toLocaleString("en-US")} books`, sub: `${(s2.spotify?.clean_shape?.[0] || 0).toLocaleString("en-US")} Spotify tracks` },
-    { label: "5-Fold CV (Energy r)", val: (hybridCv.per_feature?.energy?.pearson_r || 0).toFixed(3), sub: `Valence r = ${(hybridCv.per_feature?.valence?.pearson_r || 0).toFixed(3)}` },
-    { label: "Leitmotif Top-10", val: `${(bestRow.unique_artists || 0).toFixed(1)} / 10 artists`, sub: `${(bestRow.unique_genres || 0).toFixed(2)} genres · Pers. ${(bestRow.personalization || 0).toFixed(3)}` },
+    { label: "PyTorch Dual-Encoder", val: `P@10 ${(dualRet["mood_precision@10"] || 0).toFixed(3)}`, sub: `R@100 ${(dualRet["exact_recall@100"] || 0).toFixed(3)} · Lift +${(dualRet.cosine_lift || 0).toFixed(3)}` },
+    { label: "Leitmotif v3 Top-10", val: `Cos ${(bestRow.audio_cosine || 0).toFixed(3)}`, sub: `${(bestRow.unique_artists || 0).toFixed(1)} artists · ${(bestRow.unique_genres || 0).toFixed(2)} genres` },
     { label: "Filter Compliance", val: "100.0%", sub: "all / instrumental / vocal" },
   ].map((k) => `<div class="kpi-box"><div class="kpi-label">${k.label}</div><div class="kpi-value">${k.val}</div><div class="kpi-sub">${k.sub}</div></div>`).join("");
 
   $("#ablation-table").innerHTML = `
-    <thead><tr><th>Strategy</th><th>Audio Cos ↑</th><th>Semantic ↑</th><th>Valence MAE ↓</th><th>Energy MAE ↓</th><th>Genres ↑</th><th>Artists ↑</th><th>Pers. ↑</th></tr></thead>
+    <thead><tr><th>Strategy</th><th>Audio Cos ↑</th><th>Joint Sim ↑</th><th>Valence MAE ↓</th><th>Energy MAE ↓</th><th>Genres ↑</th><th>Artists ↑</th><th>Pers. ↑</th></tr></thead>
     <tbody>${(s5.ablation_results || []).map((r) => `
       <tr class="${r.strategy.includes("Leitmotif") ? "row-highlight" : ""}">
         <td>${escapeHtml(r.strategy)}</td>
         <td class="mono">${r.audio_cosine.toFixed(3)}</td>
-        <td class="mono">${r.semantic_sim.toFixed(3)}</td>
+        <td class="mono">${(r.joint_sim != null ? r.joint_sim : r.semantic_sim).toFixed(3)}</td>
         <td class="mono">${r.mae_valence.toFixed(3)}</td>
         <td class="mono">${r.mae_energy.toFixed(3)}</td>
         <td class="mono">${r.unique_genres.toFixed(2)}</td>
         <td class="mono">${r.unique_artists.toFixed(2)}</td>
         <td class="mono">${r.personalization.toFixed(3)}</td>
       </tr>`).join("")}</tbody>`;
+
+  const retBench = s3.dual_encoder?.heldout_retrieval_benchmark || {};
+  const retOrder = [
+    ["random_baseline", "Random Baseline"],
+    ["bge_text_only", "v1/v2 BGE Text-Only"],
+    ["v2_reverse_ridge", "v2 Reverse Ridge (Audio+Genre → 768D)"],
+    ["v3_pytorch_dual_encoder", "v3 PyTorch Dual-Encoder (256D InfoNCE)"],
+  ];
+  if ($("#retrieval-table") && Object.keys(retBench).length) {
+    $("#retrieval-table").innerHTML = `
+      <thead><tr><th>Retrieval Model</th><th>Mood P@10 ↑</th><th>Mood NDCG@10 ↑</th><th>Exact R@50 ↑</th><th>Exact R@100 ↑</th><th>Med. Rank % ↓</th><th>Cosine Lift ↑</th><th>VAD MAE ↓</th></tr></thead>
+      <tbody>${retOrder.filter(([k]) => retBench[k]).map(([k, label]) => {
+        const m = retBench[k];
+        return `<tr class="${k === "v3_pytorch_dual_encoder" ? "row-highlight" : ""}">
+          <td>${escapeHtml(label)}</td>
+          <td class="mono">${m["mood_precision@10"].toFixed(4)}</td>
+          <td class="mono">${m["mood_ndcg@10"].toFixed(4)}</td>
+          <td class="mono">${m["exact_recall@50"].toFixed(4)}</td>
+          <td class="mono">${m["exact_recall@100"].toFixed(4)}</td>
+          <td class="mono">${m.exact_median_rank_pct.toFixed(1)}%</td>
+          <td class="mono">+${m.cosine_lift.toFixed(4)}</td>
+          <td class="mono">${m["vad_retrieval_mae@10"].toFixed(3)}</td>
+        </tr>`;
+      }).join("")}</tbody>`;
+  }
 
   const bridgeN = s3.cross_validation?.n_bridge_samples;
   if (bridgeN && $("#cv-bridge-badge")) {

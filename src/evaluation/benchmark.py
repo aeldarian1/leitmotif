@@ -127,6 +127,14 @@ def _evaluate_baseline_strategy(
             raise ValueError(f"Nepoznata baseline strategija: {strategy}")
 
         sel_global = cand_indices[sel_rel]
+        sel_joint_sim = (
+            recommender.spotify_joint_embeddings[sel_global] @ recommender.book_joint_embeddings[b_idx]
+            if (
+                recommender.spotify_joint_embeddings is not None
+                and recommender.book_joint_embeddings is not None
+            )
+            else None
+        )
         sel_scores = compute_hybrid_scores(
             target_audio_scaled=target_audio_scaled,
             book_embedding=book_emb,
@@ -137,6 +145,7 @@ def _evaluate_baseline_strategy(
             config=r_cfg,
             audio_weights=recommender.audio_weights,
             cand_pred_mood_embeddings=cand_pred_mood[sel_rel] if cand_pred_mood is not None else None,
+            precomputed_joint_sim=sel_joint_sim,
         )
 
         recs = recommender.spotify_df.iloc[sel_global][
@@ -154,6 +163,7 @@ def _evaluate_baseline_strategy(
         recs["audio_sim"] = sel_scores["audio_sim"]
         recs["audio_cosine"] = sel_scores["audio_cosine"]
         recs["semantic_raw"] = sel_scores["semantic_raw"]
+        recs["joint_sim"] = sel_scores["joint_sim"]
 
         m = evaluate_single_recommendation(
             recs_df=recs,
@@ -231,6 +241,18 @@ def run_ablation_benchmark(
         (
             "Semantic-only",
             RankingConfig(weight_audio=0.0, weight_semantic=1.0, weight_popularity=0.0, use_mmr=False, max_per_artist=10),
+        ),
+        (
+            "Hybrid v2 (no Dual-Enc)",
+            RankingConfig(
+                weight_audio=0.48,
+                weight_semantic=0.47,
+                weight_popularity=0.05,
+                use_mmr=True,
+                mmr_lambda=0.75,
+                max_per_artist=1,
+                use_dual_encoder=False,
+            ),
         ),
         (
             "Hybrid (no MMR)",

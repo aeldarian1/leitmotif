@@ -26,16 +26,23 @@ def plot_ablation_comparison(
     fig, axes = plt.subplots(2, 2, figsize=(15.5, 10.5))
 
     order = ablation_df["strategy"].tolist()
-    palette = ["#94a3b8", "#cbd5e1", "#38bdf8", "#a78bfa", "#f59e0b", "#10b981"]
+    base_palette = ["#94a3b8", "#cbd5e1", "#38bdf8", "#a78bfa", "#fb923c", "#f59e0b", "#10b981"]
+    palette = base_palette[: len(order)]
 
     sns.barplot(data=ablation_df, y="strategy", x="audio_cosine", order=order, hue="strategy", palette=palette, legend=False, ax=axes[0, 0])
     axes[0, 0].set_title("Audio Alignment (Cosine Similarity in Target Space) ↑")
     axes[0, 0].set_xlabel("Mean Audio Cosine Similarity")
     axes[0, 0].set_ylabel("")
 
-    sns.barplot(data=ablation_df, y="strategy", x="semantic_sim", order=order, hue="strategy", palette=palette, legend=False, ax=axes[0, 1])
-    axes[0, 1].set_title("Semantic Alignment (Sentence-BERT Cosine Similarity) ↑")
-    axes[0, 1].set_xlabel("Mean Semantic Similarity")
+    sem_col = "joint_sim" if "joint_sim" in ablation_df.columns else "semantic_sim"
+    sem_title = (
+        "Cross-Modal Joint Alignment (PyTorch Dual-Encoder) ↑"
+        if sem_col == "joint_sim"
+        else "Semantic Alignment (Sentence-BERT Cosine Similarity) ↑"
+    )
+    sns.barplot(data=ablation_df, y="strategy", x=sem_col, order=order, hue="strategy", palette=palette, legend=False, ax=axes[0, 1])
+    axes[0, 1].set_title(sem_title)
+    axes[0, 1].set_xlabel("Mean Cross-Modal Cosine Similarity")
     axes[0, 1].set_ylabel("")
 
     div_melt = ablation_df.melt(
@@ -74,14 +81,20 @@ def plot_pareto_and_case_studies(
     output_dir.mkdir(parents=True, exist_ok=True)
     fig, axes = plt.subplots(1, 2, figsize=(16, 6.2))
 
-    colors = ["#64748b", "#94a3b8", "#0284c7", "#7c3aed", "#d97706", "#059669"]
+    colors = ["#64748b", "#94a3b8", "#0284c7", "#7c3aed", "#ea580c", "#d97706", "#059669"]
+    y_col = "joint_sim" if "joint_sim" in ablation_df.columns else "semantic_sim"
+    y_label = (
+        "Cross-Modal Joint Similarity (PyTorch Dual-Encoder) ↑"
+        if y_col == "joint_sim"
+        else "Semantic Similarity (Sentence-BERT) ↑"
+    )
     for i, row in ablation_df.iterrows():
         size = 110 + 280 * float(row["personalization"])
         is_ours = "Leitmotif" in row["strategy"]
         marker = "*" if is_ours else "o"
         axes[0].scatter(
             row["audio_cosine"],
-            row["semantic_sim"],
+            row[y_col],
             s=size * (1.4 if marker == "*" else 1.0),
             color=colors[i % len(colors)],
             marker=marker,
@@ -89,20 +102,20 @@ def plot_pareto_and_case_studies(
             linewidth=0.9,
             zorder=4,
         )
-        dx = -115 if row["audio_cosine"] > float(ablation_df["audio_cosine"].quantile(0.75)) else 8
-        dy = 8 if i % 2 == 0 else -14
+        dx = -130 if row["audio_cosine"] > float(ablation_df["audio_cosine"].quantile(0.70)) else 8
+        dy = 10 if i % 2 == 0 else -16
         axes[0].annotate(
             row["strategy"],
-            (row["audio_cosine"], row["semantic_sim"]),
+            (row["audio_cosine"], row[y_col]),
             xytext=(dx, dy),
             textcoords="offset points",
-            fontsize=8.8,
+            fontsize=8.6,
             fontweight="bold" if is_ours else "normal",
-            bbox={"boxstyle": "round,pad=0.2", "facecolor": "white", "alpha": 0.82, "edgecolor": "none"},
+            bbox={"boxstyle": "round,pad=0.2", "facecolor": "white", "alpha": 0.85, "edgecolor": "none"},
         )
-    axes[0].set_title("Audio vs. Semantic Alignment Trade-off (Size = Personalization)")
+    axes[0].set_title("Audio vs. Cross-Modal Joint Alignment Trade-off (Size = Personalization)")
     axes[0].set_xlabel("Audio Cosine Similarity ↑")
-    axes[0].set_ylabel("Semantic Similarity (Sentence-BERT) ↑")
+    axes[0].set_ylabel(y_label)
     axes[0].margins(0.18)
 
     case_rows = []

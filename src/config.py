@@ -40,6 +40,13 @@ MUSE_SEED_PROFILES_PATH: Path = EMBEDDINGS_DIR / "mood_seed_profiles.parquet"
 CROSSMODAL_MAPPER_PATH: Path = EMBEDDINGS_DIR / "crossmodal_mapper.joblib"
 BOOK_TARGET_PROFILES_PATH: Path = EMBEDDINGS_DIR / "book_target_profiles.parquet"
 
+# v3 PyTorch Contrastive Dual-Encoder artifacts (data/embeddings/)
+DUAL_ENCODER_MODEL_PATH: Path = EMBEDDINGS_DIR / "dual_encoder.pt"
+DUAL_ENCODER_PREPROC_PATH: Path = EMBEDDINGS_DIR / "dual_encoder_preproc.joblib"
+BOOK_JOINT_EMBEDDINGS_PATH: Path = EMBEDDINGS_DIR / "book_joint_embeddings.npy"
+SPOTIFY_JOINT_EMBEDDINGS_PATH: Path = EMBEDDINGS_DIR / "spotify_joint_embeddings.npy"
+JOINT_EMBEDDING_DIM: int = 256
+
 # Target audio features for cross-modal mapping (instrumentalness/speechiness are filter axes in Step 4)
 AUDIO_TARGET_FEATURES: list[str] = [
     "valence",

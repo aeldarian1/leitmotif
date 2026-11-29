@@ -48,6 +48,11 @@ def evaluate_single_recommendation(
     )
 
     mean_semantic_sim = float(recs_df["semantic_raw"].mean())
+    mean_joint_sim = (
+        float(recs_df["joint_sim"].mean())
+        if "joint_sim" in recs_df.columns
+        else mean_semantic_sim
+    )
 
     ild_semantic = compute_intra_list_diversity(rec_text_embeddings)
     ild_audio = compute_intra_list_diversity(rec_audio_scaled)
@@ -71,6 +76,7 @@ def evaluate_single_recommendation(
         "audio_cosine": mean_audio_cosine,
         "audio_sim": mean_audio_sim,
         "semantic_sim": mean_semantic_sim,
+        "joint_sim": mean_joint_sim,
         "mae_valence": mae_valence,
         "mae_energy": mae_energy,
         "mae_acousticness": mae_acousticness,

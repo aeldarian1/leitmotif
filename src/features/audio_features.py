@@ -352,12 +352,23 @@ def train_and_validate_crossmodal_mapper(
     return mapper, spotify_audio_scaled, cv_report
 
 
+def evaluate_audio_predictions(
+    y_true_scaled: np.ndarray,
+    y_pred_scaled: np.ndarray,
+    audio_scaler: StandardScaler,
+    feature_names: list[str],
+) -> dict[str, Any]:
+    """Public helper computing R², raw MAE, and Pearson r per audio feature."""
+    return _evaluate_predictions(y_true_scaled, y_pred_scaled, audio_scaler, feature_names)
+
+
 def train_and_predict_track_mood_embeddings(
     spotify_df: pd.DataFrame,
     bridge_df: pd.DataFrame,
     bridge_mood_embeddings: np.ndarray,
     n_splits: int = 5,
-) -> tuple[np.ndarray, dict[str, float]]:
+    return_oof: bool = False,
+) -> tuple[np.ndarray, dict[str, float]] | tuple[np.ndarray, dict[str, float], np.ndarray]:
     """Trains a reverse mapper (Spotify audio features + genre -> MuSe mood embedding).
 
     Places every Spotify track in the same semantic emotional space as books based purely
@@ -414,4 +425,6 @@ def train_and_predict_track_mood_embeddings(
         chunk_pred /= np.clip(np.linalg.norm(chunk_pred, axis=1, keepdims=True), 1e-8, None)
         sp_pred_mood[start:end] = chunk_pred.astype(np.float16)
 
+    if return_oof:
+        return sp_pred_mood, reverse_cv, oof_pred
     return sp_pred_mood, reverse_cv
