@@ -1,0 +1,214 @@
+{
+  "cleaning_reports": [
+    {
+      "dataset_name": "Goodreads",
+      "initial_rows": 52478,
+      "steps": [
+        {
+          "step": "Filtriranje jezika (English)",
+          "rows_remaining": 42661
+        },
+        {
+          "step": "Valjani naslov, autor i opis (>= 50 znakova)",
+          "rows_remaining": 41973
+        },
+        {
+          "step": "Najmanje jedan definiran žanr",
+          "rows_remaining": 39419
+        },
+        {
+          "step": "Deduplikacija po bookId",
+          "rows_remaining": 39392
+        },
+        {
+          "step": "Deduplikacija po (title, author)",
+          "rows_remaining": 39371
+        }
+      ],
+      "final_rows": 39371,
+      "retention_pct": 75.02
+    },
+    {
+      "dataset_name": "Spotify",
+      "initial_rows": 114000,
+      "steps": [
+        {
+          "step": "Bez nedostajućih ključnih stupaca",
+          "rows_remaining": 113998
+        },
+        {
+          "step": "Valjani rasponi audio značajki i trajanja (30s–20min)",
+          "rows_remaining": 113748
+        },
+        {
+          "step": "Agregacija duplikata po track_id (očuvani svi žanrovi)",
+          "rows_remaining": 89499
+        },
+        {
+          "step": "Deduplikacija po (track_name, artists)",
+          "rows_remaining": 78162
+        }
+      ],
+      "final_rows": 78162,
+      "retention_pct": 68.56
+    },
+    {
+      "dataset_name": "MuSe",
+      "initial_rows": 90001,
+      "steps": [
+        {
+          "step": "Valjani metapodaci i VAD vrijednosti",
+          "rows_remaining": 89999
+        },
+        {
+          "step": "Najmanje jedan emocionalni seed tag",
+          "rows_remaining": 89999
+        },
+        {
+          "step": "Deduplikacija po (track, artist)",
+          "rows_remaining": 88562
+        }
+      ],
+      "final_rows": 88562,
+      "retention_pct": 98.4
+    }
+  ],
+  "goodreads": {
+    "raw_shape": [
+      52478,
+      25
+    ],
+    "clean_shape": [
+      39371,
+      18
+    ],
+    "top_10_genres": [
+      [
+        "Fiction",
+        26895
+      ],
+      [
+        "Romance",
+        13549
+      ],
+      [
+        "Fantasy",
+        13388
+      ],
+      [
+        "Young Adult",
+        10503
+      ],
+      [
+        "Contemporary",
+        9037
+      ],
+      [
+        "Adult",
+        7528
+      ],
+      [
+        "Mystery",
+        6940
+      ],
+      [
+        "Nonfiction",
+        6693
+      ],
+      [
+        "Historical Fiction",
+        6593
+      ],
+      [
+        "Audiobook",
+        6531
+      ]
+    ],
+    "median_description_chars": 804.0,
+    "raw_top_5_languages": {
+      "English": 42661,
+      "Missing": 3806,
+      "Arabic": 1038,
+      "Spanish": 687,
+      "French": 579
+    }
+  },
+  "spotify": {
+    "raw_shape": [
+      114000,
+      20
+    ],
+    "clean_shape": [
+      78162,
+      24
+    ],
+    "unique_primary_genres": 114,
+    "instrumental_tracks": 15858,
+    "vocal_tracks": 62304,
+    "instrumental_pct": 20.29
+  },
+  "muse": {
+    "raw_shape": [
+      90001,
+      11
+    ],
+    "clean_shape": [
+      88562,
+      12
+    ],
+    "with_spotify_id": 61245,
+    "top_10_seeds": [
+      [
+        "lush",
+        998
+      ],
+      [
+        "dark",
+        997
+      ],
+      [
+        "peaceful",
+        996
+      ],
+      [
+        "sleazy",
+        996
+      ],
+      [
+        "whimsical",
+        995
+      ],
+      [
+        "sarcastic",
+        995
+      ],
+      [
+        "smooth",
+        995
+      ],
+      [
+        "cynical",
+        994
+      ],
+      [
+        "organic",
+        994
+      ],
+      [
+        "spiritual",
+        994
+      ]
+    ]
+  },
+  "spotify_muse_bridge": {
+    "matched_by_spotify_id": 1202,
+    "matched_by_track_artist": 745,
+    "total_bridge_rows": 1947
+  },
+  "figures": [
+    "reports/figures/01_goodreads_eda.png",
+    "reports/figures/02_spotify_audio_distributions.png",
+    "reports/figures/03_spotify_corr_and_instrumental.png",
+    "reports/figures/04_muse_and_bridge_eda.png"
+  ]
+}

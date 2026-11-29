@@ -1,0 +1,220 @@
+{
+  "device_used": "cuda",
+  "embedding_model": "sentence-transformers/all-MiniLM-L6-v2",
+  "embedding_shapes": {
+    "books": [
+      39371,
+      384
+    ],
+    "spotify_text": [
+      78162,
+      384
+    ],
+    "spotify_audio_scaled": [
+      78162,
+      6
+    ],
+    "muse_seeds": [
+      276,
+      384
+    ]
+  },
+  "cross_validation": {
+    "n_bridge_samples": 1947,
+    "n_splits": 5,
+    "selected_blend_alpha_ridge": 0.85,
+    "models": {
+      "ridge_cv": {
+        "macro_r2": 0.1807,
+        "macro_pearson_r": 0.3957,
+        "per_feature": {
+          "valence": {
+            "r2": 0.2319,
+            "pearson_r": 0.4818,
+            "mae_raw": 0.1803
+          },
+          "energy": {
+            "r2": 0.3095,
+            "pearson_r": 0.5566,
+            "mae_raw": 0.1715
+          },
+          "acousticness": {
+            "r2": 0.2276,
+            "pearson_r": 0.4773,
+            "mae_raw": 0.2403
+          },
+          "danceability": {
+            "r2": 0.1268,
+            "pearson_r": 0.3562,
+            "mae_raw": 0.1214
+          },
+          "loudness": {
+            "r2": 0.1957,
+            "pearson_r": 0.4424,
+            "mae_raw": 3.1174
+          },
+          "tempo": {
+            "r2": -0.007,
+            "pearson_r": 0.06,
+            "mae_raw": 24.0099
+          }
+        }
+      },
+      "knn_cosine": {
+        "macro_r2": 0.085,
+        "macro_pearson_r": 0.334,
+        "per_feature": {
+          "valence": {
+            "r2": 0.1511,
+            "pearson_r": 0.4244,
+            "mae_raw": 0.1875
+          },
+          "energy": {
+            "r2": 0.231,
+            "pearson_r": 0.4967,
+            "mae_raw": 0.1782
+          },
+          "acousticness": {
+            "r2": 0.1555,
+            "pearson_r": 0.4208,
+            "mae_raw": 0.242
+          },
+          "danceability": {
+            "r2": 0.0088,
+            "pearson_r": 0.2695,
+            "mae_raw": 0.1267
+          },
+          "loudness": {
+            "r2": 0.09,
+            "pearson_r": 0.3499,
+            "mae_raw": 3.2489
+          },
+          "tempo": {
+            "r2": -0.1261,
+            "pearson_r": 0.0428,
+            "mae_raw": 24.9841
+          }
+        }
+      },
+      "hybrid_ridge_knn": {
+        "macro_r2": 0.1862,
+        "macro_pearson_r": 0.4024,
+        "per_feature": {
+          "valence": {
+            "r2": 0.2426,
+            "pearson_r": 0.4935,
+            "mae_raw": 0.1792
+          },
+          "energy": {
+            "r2": 0.3158,
+            "pearson_r": 0.5625,
+            "mae_raw": 0.1707
+          },
+          "acousticness": {
+            "r2": 0.235,
+            "pearson_r": 0.4854,
+            "mae_raw": 0.2389
+          },
+          "danceability": {
+            "r2": 0.1323,
+            "pearson_r": 0.3638,
+            "mae_raw": 0.1207
+          },
+          "loudness": {
+            "r2": 0.198,
+            "pearson_r": 0.4451,
+            "mae_raw": 3.1003
+          },
+          "tempo": {
+            "r2": -0.0068,
+            "pearson_r": 0.0644,
+            "mae_raw": 23.939
+          }
+        }
+      }
+    }
+  },
+  "sanity_check_books": [
+    {
+      "title": "The Hobbit, or There and Back Again",
+      "author": "J.R.R. Tolkien",
+      "top_moods_short": "rambunctious, cerebral, ramshackle",
+      "top_moods_5": "rambunctious, cerebral, ramshackle, nostalgic, child-like",
+      "pred_valence": 0.484,
+      "pred_energy": 0.649,
+      "pred_acousticness": 0.269,
+      "pred_tempo": 126.1
+    },
+    {
+      "title": "Dracula",
+      "author": "Bram Stoker, Nina Auerbach (Editor), David J. Skal (Editor)",
+      "top_moods_short": "spooky, scary music, halloween",
+      "top_moods_5": "spooky, scary music, halloween, demonic, eerie",
+      "pred_valence": 0.388,
+      "pred_energy": 0.619,
+      "pred_acousticness": 0.256,
+      "pred_tempo": 118.3
+    },
+    {
+      "title": "Pride and Prejudice",
+      "author": "Jane Austen, Anna Quindlen (Introduction)",
+      "top_moods_short": "brassy, cerebral, aggressive",
+      "top_moods_5": "brassy, cerebral, aggressive, capricious, belligerent",
+      "pred_valence": 0.432,
+      "pred_energy": 0.675,
+      "pred_acousticness": 0.235,
+      "pred_tempo": 124.8
+    },
+    {
+      "title": "1984",
+      "author": "George Orwell",
+      "top_moods_short": "apocalyptic, outrageous, gloomy",
+      "top_moods_5": "apocalyptic, outrageous, gloomy, paranoid, outraged",
+      "pred_valence": 0.285,
+      "pred_energy": 0.675,
+      "pred_acousticness": 0.169,
+      "pred_tempo": 125.3
+    },
+    {
+      "title": "The Hunger Games",
+      "author": "Suzanne Collins",
+      "top_moods_short": "hungry, halloween, athletic",
+      "top_moods_5": "hungry, halloween, athletic, wintry, triumphant",
+      "pred_valence": 0.455,
+      "pred_energy": 0.721,
+      "pred_acousticness": 0.194,
+      "pred_tempo": 124.3
+    },
+    {
+      "title": "The Little Prince",
+      "author": "Antoine de Saint-Exupéry, Richard Howard (Translator), Ivan Minatti (Translator), Nguyễn Thành Vũ (Illustrator)",
+      "top_moods_short": "ornate, stylish, languid",
+      "top_moods_5": "ornate, stylish, languid, child-like, devotional",
+      "pred_valence": 0.361,
+      "pred_energy": 0.51,
+      "pred_acousticness": 0.393,
+      "pred_tempo": 120.1
+    },
+    {
+      "title": "Dune",
+      "author": "Frank Herbert",
+      "top_moods_short": "spicy, ethereal, eccentric",
+      "top_moods_5": "spicy, ethereal, eccentric, macabre, martial",
+      "pred_valence": 0.387,
+      "pred_energy": 0.665,
+      "pred_acousticness": 0.253,
+      "pred_tempo": 124.6
+    },
+    {
+      "title": "The Shining",
+      "author": "Stephen King (Goodreads Author)",
+      "top_moods_short": "shimmering, eerie, soothing",
+      "top_moods_5": "shimmering, eerie, soothing, greasy, suspenseful",
+      "pred_valence": 0.381,
+      "pred_energy": 0.584,
+      "pred_acousticness": 0.296,
+      "pred_tempo": 118.7
+    }
+  ],
+  "figure": "reports/figures/05_step3_crossmodal_validation.png"
+}

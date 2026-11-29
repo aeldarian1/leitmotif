@@ -1,0 +1,42 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+dist/
+*.egg-info/
+
+# Virtualna okruženja
+.venv/
+venv/
+env/
+ENV/
+
+# Jupyter Notebook
+.ipynb_checkpoints/
+
+# Podaci i generirani artefakti (čuvamo strukturu mapa putem .gitkeep)
+data/raw/*
+!data/raw/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+data/embeddings/*
+!data/embeddings/.gitkeep
+
+# Modeli i cache
+*.pkl
+*.joblib
+*.npy
+*.npz
+*.parquet
+.cache/
+.hf_cache/
+
+# IDE i OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
