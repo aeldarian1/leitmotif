@@ -231,7 +231,7 @@ def run_ablation_benchmark(
             RankingConfig(weight_audio=0.48, weight_semantic=0.47, weight_popularity=0.05, use_mmr=False, max_per_artist=10),
         ),
         (
-            "Hybrid + MMR (PageTone)",
+            "Hybrid + MMR (Leitmotif)",
             RankingConfig(weight_audio=0.48, weight_semantic=0.47, weight_popularity=0.05, use_mmr=True, mmr_lambda=0.75, max_per_artist=1),
         ),
     ]

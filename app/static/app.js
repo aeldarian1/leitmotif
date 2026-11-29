@@ -377,19 +377,19 @@ function exportCsv() {
   const lines = [cols.join(",")];
   appState.lastResponse.recommendations.forEach((r) => lines.push(cols.map((c) => esc(r[c])).join(",")));
   const slug = appState.lastResponse.book_info.title.replace(/[^a-z0-9]+/gi, "_").slice(0, 36);
-  downloadBlob("\uFEFF" + lines.join("\n"), `pagetone_${slug}.csv`, "text/csv;charset=utf-8");
+  downloadBlob("\uFEFF" + lines.join("\n"), `leitmotif_${slug}.csv`, "text/csv;charset=utf-8");
 }
 
 function exportJson() {
   if (!appState.lastResponse) return;
   const slug = appState.lastResponse.book_info.title.replace(/[^a-z0-9]+/gi, "_").slice(0, 36);
-  downloadBlob(JSON.stringify(appState.lastResponse, null, 2), `pagetone_${slug}.json`, "application/json");
+  downloadBlob(JSON.stringify(appState.lastResponse, null, 2), `leitmotif_${slug}.json`, "application/json");
 }
 
 /* ---------- EVALUATION VIEW ---------- */
 const STRATEGY_EN_MAP = {
   "Hybrid (bez MMR)": "Hybrid (no MMR)",
-  "Hybrid + MMR (naš sustav)": "Hybrid + MMR (PageTone)",
+  "Hybrid + MMR (naš sustav)": "Hybrid + MMR (Leitmotif)",
 };
 
 function mapStrategyName(name) {
@@ -412,7 +412,7 @@ async function loadEvaluationView() {
     const topKpis = [
       { label: "Cleaned Catalog", val: `${(s2.goodreads?.clean_shape?.[0] || 0).toLocaleString("en-US")} books`, sub: `${(s2.spotify?.clean_shape?.[0] || 0).toLocaleString("en-US")} Spotify tracks` },
       { label: "5-Fold CV (Energy r)", val: (hybridCv.per_feature?.energy?.pearson_r || 0).toFixed(3), sub: `Valence r = ${(hybridCv.per_feature?.valence?.pearson_r || 0).toFixed(3)}` },
-      { label: "PageTone Top-10", val: `${(bestRow.unique_artists || 0).toFixed(1)} / 10 artists`, sub: `${(bestRow.unique_genres || 0).toFixed(2)} genres · Pers. ${(bestRow.personalization || 0).toFixed(3)}` },
+      { label: "Leitmotif Top-10", val: `${(bestRow.unique_artists || 0).toFixed(1)} / 10 artists`, sub: `${(bestRow.unique_genres || 0).toFixed(2)} genres · Pers. ${(bestRow.personalization || 0).toFixed(3)}` },
       { label: "Filter Compliance", val: "100.0%", sub: "all / instrumental / vocal" },
     ];
     $("#eval-kpi-row").innerHTML = topKpis
@@ -430,7 +430,7 @@ async function loadEvaluationView() {
         ${abRows
           .map((r) => {
             const label = mapStrategyName(r.strategy);
-            const isOurs = label.includes("PageTone");
+            const isOurs = label.includes("Leitmotif");
             return `
           <tr class="${isOurs ? "row-highlight" : ""}">
             <td>${escapeHtml(label)}</td>
@@ -640,7 +640,7 @@ async function init() {
       recommendSelectedBook(appState.featuredBooks[0].book_index);
     }
   } catch (err) {
-    showError("Unable to connect to the PageTone API server.");
+    showError("Unable to connect to the Leitmotif API server.");
   }
 }
 

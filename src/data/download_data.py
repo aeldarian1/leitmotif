@@ -32,7 +32,7 @@ DATASET_URLS: dict[str, tuple[str, Path]] = {
 def download_file(url: str, dest: Path, label: str, chunk_size: int = 1024 * 256) -> None:
     """Streams a remote file to disk with a progress bar."""
     dest.parent.mkdir(parents=True, exist_ok=True)
-    req = urllib.request.Request(url, headers={"User-Agent": "PageTone-Dataset-Downloader/1.0"})
+    req = urllib.request.Request(url, headers={"User-Agent": "Leitmotif-Dataset-Downloader/1.0"})
     with urllib.request.urlopen(req, timeout=120) as resp:
         total = int(resp.headers.get("Content-Length", 0))
         with open(dest, "wb") as out_f, tqdm(

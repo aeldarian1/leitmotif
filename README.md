@@ -1,14 +1,14 @@
-# PageTone — Cross-Modal Literary Soundtrack Recommender
+# Leitmotif — Cross-Modal Literary Soundtrack Recommender
 
-[![Live Demo](https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-1ed760?style=flat&logo=github)](https://aeldarian1.github.io/pagetone/)
-[![CI](https://github.com/aeldarian1/pagetone/actions/workflows/ci.yml/badge.svg)](https://github.com/aeldarian1/pagetone/actions/workflows/ci.yml)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-1ed760?style=flat&logo=github)](https://aeldarian1.github.io/leitmotif/)
+[![CI](https://github.com/aeldarian1/leitmotif/actions/workflows/ci.yml/badge.svg)](https://github.com/aeldarian1/leitmotif/actions/workflows/ci.yml)
 ![Python 3.11](https://img.shields.io/badge/python-3.11-blue.svg)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)
 
-> **[Try the Live Interactive Demo → https://aeldarian1.github.io/pagetone/](https://aeldarian1.github.io/pagetone/)**  
+> **[Try the Live Interactive Demo → https://aeldarian1.github.io/leitmotif/](https://aeldarian1.github.io/leitmotif/)**  
 > Explore 100 iconic books & 3 custom-text scenarios with live Instrumental/Vocal switching, SVG audio-profile radar charts, inline Spotify track previews, and full evaluation analytics — zero installation required.
 
-**PageTone** is an end-to-end cross-modal machine learning recommendation system that maps the semantic content, genre profile, and emotional atmosphere of a book (from a 39k Goodreads catalog or arbitrary user text) to a ranked, diverse Spotify soundtrack with instrumental/vocal filtering and transparent match explanations.
+**Leitmotif** is an end-to-end cross-modal machine learning recommendation system that maps the semantic content, genre profile, and emotional atmosphere of a book (from a 39k Goodreads catalog or arbitrary user text) to a ranked, diverse Spotify soundtrack with instrumental/vocal filtering and transparent match explanations.
 
 ---
 
@@ -60,7 +60,7 @@ A hybrid model (`0.85 × RidgeCV + 0.15 × cosine k-NN`) trained on the Spotify�
 | `Audio-only` | 0.862 | 0.188 | 0.031 | 0.029 | 9.37 | 9.93 | 0.941 |
 | `Semantic-only` | 0.142 | 0.381 | 0.217 | 0.249 | 6.17 | 9.01 | 0.997 |
 | `Hybrid (no MMR)` | 0.610 | 0.335 | 0.072 | 0.063 | 7.03 | 9.49 | 0.979 |
-| **`Hybrid + MMR (PageTone)`** | **0.558** | **0.334** | **0.073** | **0.065** | **7.67** | **10.00** | **0.975** |
+| **`Hybrid + MMR (Leitmotif)`** | **0.558** | **0.334** | **0.073** | **0.065** | **7.67** | **10.00** | **0.975** |
 
 - **100.0% filter compliance** across `all`, `instrumental`, and `vocal` modes.
 - **~26 ms median recommendation latency** per book query.
@@ -120,8 +120,8 @@ A hybrid model (`0.85 × RidgeCV + 0.15 × cosine k-NN`) trained on the Spotify�
 
 ```bash
 # 1. Clone and create Python 3.11 virtual environment
-git clone https://github.com/aeldarian1/pagetone.git
-cd pagetone
+git clone https://github.com/aeldarian1/leitmotif.git
+cd leitmotif
 python -m venv .venv
 # Windows PowerShell: .\.venv\Scripts\Activate.ps1
 # Linux / macOS:      source .venv/bin/activate
@@ -135,7 +135,7 @@ python -m src.data.run_step2
 python -m src.features.run_step3
 python -m src.evaluation.run_step5
 
-# 4. Launch the PageTone web application -> http://127.0.0.1:8000
+# 4. Launch the Leitmotif web application -> http://127.0.0.1:8000
 uvicorn app.api:app --host 127.0.0.1 --port 8000
 
 # 5. Or query directly from the CLI

@@ -247,19 +247,19 @@ async function loadEvaluationView() {
 
   const s2 = data.step2 || {}, s3 = data.step3 || {}, s5 = data.step5 || {};
   const hybridCv = s3.cross_validation?.models?.hybrid_ridge_knn || {};
-  const bestRow = (s5.ablation_results || []).find((r) => r.strategy.includes("PageTone")) || {};
+  const bestRow = (s5.ablation_results || []).find((r) => r.strategy.includes("Leitmotif")) || {};
 
   $("#eval-kpi-row").innerHTML = [
     { label: "Cleaned Catalog", val: `${(s2.goodreads?.clean_shape?.[0] || 0).toLocaleString("en-US")} books`, sub: `${(s2.spotify?.clean_shape?.[0] || 0).toLocaleString("en-US")} Spotify tracks` },
     { label: "5-Fold CV (Energy r)", val: (hybridCv.per_feature?.energy?.pearson_r || 0).toFixed(3), sub: `Valence r = ${(hybridCv.per_feature?.valence?.pearson_r || 0).toFixed(3)}` },
-    { label: "PageTone Top-10", val: `${(bestRow.unique_artists || 0).toFixed(1)} / 10 artists`, sub: `${(bestRow.unique_genres || 0).toFixed(2)} genres · Pers. ${(bestRow.personalization || 0).toFixed(3)}` },
+    { label: "Leitmotif Top-10", val: `${(bestRow.unique_artists || 0).toFixed(1)} / 10 artists`, sub: `${(bestRow.unique_genres || 0).toFixed(2)} genres · Pers. ${(bestRow.personalization || 0).toFixed(3)}` },
     { label: "Filter Compliance", val: "100.0%", sub: "all / instrumental / vocal" },
   ].map((k) => `<div class="kpi-box"><div class="kpi-label">${k.label}</div><div class="kpi-value">${k.val}</div><div class="kpi-sub">${k.sub}</div></div>`).join("");
 
   $("#ablation-table").innerHTML = `
     <thead><tr><th>Strategy</th><th>Audio Cos ↑</th><th>Semantic ↑</th><th>Valence MAE ↓</th><th>Energy MAE ↓</th><th>Genres ↑</th><th>Artists ↑</th><th>Pers. ↑</th></tr></thead>
     <tbody>${(s5.ablation_results || []).map((r) => `
-      <tr class="${r.strategy.includes("PageTone") ? "row-highlight" : ""}">
+      <tr class="${r.strategy.includes("Leitmotif") ? "row-highlight" : ""}">
         <td>${escapeHtml(r.strategy)}</td>
         <td class="mono">${r.audio_cosine.toFixed(3)}</td>
         <td class="mono">${r.semantic_sim.toFixed(3)}</td>
@@ -354,12 +354,12 @@ async function init() {
     const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
     const lines = [cols.join(","), ...state.lastPayload.recommendations.map((r) => cols.map((c) => esc(r[c])).join(","))];
     const slug = state.lastPayload.book_info.title.replace(/[^a-z0-9]+/gi, "_").slice(0, 36);
-    downloadBlob("\uFEFF" + lines.join("\n"), `pagetone_${slug}.csv`, "text/csv;charset=utf-8");
+    downloadBlob("\uFEFF" + lines.join("\n"), `leitmotif_${slug}.csv`, "text/csv;charset=utf-8");
   });
   $("#btn-export-json").addEventListener("click", () => {
     if (!state.lastPayload) return;
     const slug = state.lastPayload.book_info.title.replace(/[^a-z0-9]+/gi, "_").slice(0, 36);
-    downloadBlob(JSON.stringify(state.lastPayload, null, 2), `pagetone_${slug}.json`, "application/json");
+    downloadBlob(JSON.stringify(state.lastPayload, null, 2), `leitmotif_${slug}.json`, "application/json");
   });
 
   $("#dock-close").addEventListener("click", () => {
@@ -376,7 +376,7 @@ async function init() {
   $("#catalog-pills").innerHTML = `
     <span class="pill-stat">${c.showcase_books} showcase books</span>
     <span class="pill-stat">${c.tracks.toLocaleString("en-US")} tracks</span>
-    <a class="pill-stat" href="https://github.com/aeldarian1/pagetone" target="_blank" rel="noopener" style="text-decoration:none;color:#e8a849;">GitHub ↗</a>
+    <a class="pill-stat" href="https://github.com/aeldarian1/leitmotif" target="_blank" rel="noopener" style="text-decoration:none;color:#e8a849;">GitHub ↗</a>
   `;
 
   $("#featured-chips").innerHTML = state.bundle.featured_ids.map((id) => {

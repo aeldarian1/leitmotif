@@ -1,4 +1,4 @@
-# PageTone — Qualitative Case Studies on Iconic Literary Titles
+# Leitmotif — Qualitative Case Studies on Iconic Literary Titles
 
 Each title is evaluated in both **instrumental** (`instrumentalness >= 0.5`) and **vocal** (`instrumentalness < 0.5`) filter modes.
 

@@ -98,7 +98,7 @@
       "max_track_frequency_pct": 26.0
     },
     {
-      "strategy": "Hybrid + MMR (PageTone)",
+      "strategy": "Hybrid + MMR (Leitmotif)",
       "audio_cosine": 0.5579,
       "audio_sim": 0.7214,
       "semantic_sim": 0.3341,

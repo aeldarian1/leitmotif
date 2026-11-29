@@ -1,1 +1,1 @@
-"""PageTone — Cross-modal literary soundtrack recommender package."""
+"""Leitmotif — Cross-modal literary soundtrack recommender package."""

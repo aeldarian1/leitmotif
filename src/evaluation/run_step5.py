@@ -17,7 +17,7 @@ from src.models.recommender import BookMusicRecommender
 
 def _export_qualitative_markdown(cases: list[dict], out_path: Path) -> None:
     lines = [
-        "# PageTone — Qualitative Case Studies on Iconic Literary Titles",
+        "# Leitmotif — Qualitative Case Studies on Iconic Literary Titles",
         "",
         "Each title is evaluated in both **instrumental** (`instrumentalness >= 0.5`) and **vocal** (`instrumentalness < 0.5`) filter modes.",
         "",

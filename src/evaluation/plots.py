@@ -77,7 +77,7 @@ def plot_pareto_and_case_studies(
     colors = ["#64748b", "#94a3b8", "#0284c7", "#7c3aed", "#d97706", "#059669"]
     for i, row in ablation_df.iterrows():
         size = 110 + 280 * float(row["personalization"])
-        is_ours = "PageTone" in row["strategy"]
+        is_ours = "Leitmotif" in row["strategy"]
         marker = "*" if is_ours else "o"
         axes[0].scatter(
             row["audio_cosine"],

@@ -1,4 +1,4 @@
-"""FastAPI backend for PageTone — Cross-Modal Literary Soundtrack Recommender.
+"""FastAPI backend for Leitmotif — Cross-Modal Literary Soundtrack Recommender.
 
 Run:
     uvicorn app.api:app --host 127.0.0.1 --port 8000
@@ -112,7 +112,7 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(
-    title="PageTone — Cross-Modal Literary Soundtrack Recommender",
+    title="Leitmotif — Cross-Modal Literary Soundtrack Recommender",
     version="1.0.0",
     lifespan=lifespan,
 )

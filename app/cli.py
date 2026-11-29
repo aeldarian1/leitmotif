@@ -1,4 +1,4 @@
-"""CLI interface for PageTone — Cross-Modal Literary Soundtrack Recommender.
+"""CLI interface for Leitmotif — Cross-Modal Literary Soundtrack Recommender.
 
 Examples:
     python -m app.cli --title "Dracula" --mode instrumental --top-k 5
@@ -15,7 +15,7 @@ from src.models.recommender import BookMusicRecommender
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="PageTone — Cross-Modal Literary Soundtrack Recommender (CLI)."
+        description="Leitmotif — Cross-Modal Literary Soundtrack Recommender (CLI)."
     )
     parser.add_argument("--title", type=str, default="", help="Book title from the Goodreads catalog or custom input.")
     parser.add_argument("--description", type=str, default="", help="Custom book synopsis/mood description.")
