@@ -251,13 +251,13 @@ def export_static_demo(n_books: int = 100, top_k: int = 10) -> None:
 
     print("4/4 Exporting evaluation JSON, figures, and static stylesheet...")
     figures_meta = [
-        ("06_step5_ablation_comparison.png", "Ablation Study Across 6 Ranking Strategies (100 Books, Top-10)", "Step 5 — Evaluation"),
-        ("07_step5_pareto_and_cases.png", "Audio vs. Semantic Pareto Frontier & 8 Iconic Book Profiles", "Step 5 — Evaluation"),
-        ("05_step3_crossmodal_validation.png", "5-Fold CV Text → Spotify Audio Mapping & Famous Books", "Step 3 — Features"),
-        ("04_muse_and_bridge_eda.png", "MuSe Emotional Mood Seeds, VAD Density & Spotify Bridge", "Step 2 — EDA"),
-        ("03_spotify_corr_and_instrumental.png", "Spotify Audio Feature Correlations & Most Instrumental Genres", "Step 2 — EDA"),
-        ("02_spotify_audio_distributions.png", "Distributions of Core Spotify Audio Features", "Step 2 — EDA"),
-        ("01_goodreads_eda.png", "Goodreads Languages, Top Genres, Description Lengths & Ratings", "Step 2 — EDA"),
+        ("06_step5_ablation_comparison.png", "Ablation Study Across 6 Ranking Strategies (100 Books, Top-10)", "Evaluation · Ablation"),
+        ("07_step5_pareto_and_cases.png", "Audio vs. Semantic Pareto Frontier & 8 Iconic Book Profiles", "Evaluation · Pareto & Cases"),
+        ("05_step3_crossmodal_validation.png", "5-Fold CV Text → Spotify Audio Mapping & Famous Books", "Cross-Modal Mapping · CV"),
+        ("04_muse_and_bridge_eda.png", "MuSe Emotional Mood Seeds, VAD Density & Spotify Bridge", "Emotional Bridge · MuSe"),
+        ("03_spotify_corr_and_instrumental.png", "Spotify Audio Feature Correlations & Most Instrumental Genres", "Audio Analysis · Correlations"),
+        ("02_spotify_audio_distributions.png", "Distributions of Core Spotify Audio Features", "Audio Analysis · Distributions"),
+        ("01_goodreads_eda.png", "Goodreads Languages, Top Genres, Description Lengths & Ratings", "Book Corpus · Goodreads"),
     ]
     available_figs = []
     for fname, title, stage in figures_meta:

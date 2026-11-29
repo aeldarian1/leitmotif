@@ -352,37 +352,37 @@ async def get_evaluation_reports():
         {
             "file": "06_step5_ablation_comparison.png",
             "title": "Ablation Study Across 6 Ranking Strategies (100 Books, Top-10)",
-            "stage": "Step 5 — Evaluation",
+            "stage": "Evaluation · Ablation",
         },
         {
             "file": "07_step5_pareto_and_cases.png",
             "title": "Audio vs. Semantic Pareto Frontier & 8 Iconic Book Profiles",
-            "stage": "Step 5 — Evaluation",
+            "stage": "Evaluation · Pareto & Cases",
         },
         {
             "file": "05_step3_crossmodal_validation.png",
-            "title": "5-Fold CV Text → Spotify Audio Mapping & Famous Books in Valence–Energy Space",
-            "stage": "Step 3 — Features",
+            "title": "5-Fold CV Text → Spotify Audio Mapping & Famous Books",
+            "stage": "Cross-Modal Mapping · CV",
         },
         {
             "file": "04_muse_and_bridge_eda.png",
-            "title": "MuSe Emotional Mood Seeds, VAD Density & Spotify Bridge Correlations",
-            "stage": "Step 2 — EDA",
+            "title": "MuSe Emotional Mood Seeds, VAD Density & Spotify Bridge",
+            "stage": "Emotional Bridge · MuSe",
         },
         {
             "file": "03_spotify_corr_and_instrumental.png",
             "title": "Spotify Audio Feature Correlations & Most Instrumental Genres",
-            "stage": "Step 2 — EDA",
+            "stage": "Audio Analysis · Correlations",
         },
         {
             "file": "02_spotify_audio_distributions.png",
             "title": "Distributions of Core Spotify Audio Features",
-            "stage": "Step 2 — EDA",
+            "stage": "Audio Analysis · Distributions",
         },
         {
             "file": "01_goodreads_eda.png",
             "title": "Goodreads Languages, Top Genres, Description Lengths & Ratings",
-            "stage": "Step 2 — EDA",
+            "stage": "Book Corpus · Goodreads",
         },
     ]
     available_figures = [
