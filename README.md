@@ -137,6 +137,20 @@ python -m app.cli --title "Dracula" --mode instrumental --top-k 5
 
 ---
 
+## Deploy Live Demo (Hugging Face Spaces — Free Tier)
+
+PageTone ships with a production `Dockerfile` (CPU-only PyTorch, pre-cached Sentence-BERT, port `7860`) and a one-command deployment script that uploads the compact precomputed runtime artifacts (~225 MB) to a Hugging Face Dataset and launches a public Docker Space:
+
+```bash
+# 1. Authenticate with Hugging Face (create a Write token at https://huggingface.co/settings/tokens)
+hf auth login
+
+# 2. Upload precomputed artifacts & deploy public Docker Space
+python -m src.data.sync_artifacts --deploy --hf-user <YOUR_HF_USERNAME>
+```
+
+---
+
 ## Limitations & Future Work
 
 - **Bi-encoder lexical overlap:** Pretrained dense encoders occasionally latch onto literal keywords (e.g., *spicy* for *Dune* due to *spice*), which could be mitigated with an emotion-focused classifier or cross-encoder reranker.

@@ -23,7 +23,8 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from src.config import FIGURES_DIR, GOODREADS_RAW_PATH, REPORTS_DIR
+from src.config import FIGURES_DIR, GOODREADS_COVERS_PATH, GOODREADS_RAW_PATH, REPORTS_DIR
+from src.data.sync_artifacts import ensure_artifacts
 from src.models.filtering import MusicFilterConfig
 from src.models.ranking import RankingConfig
 from src.models.recommender import BookMusicRecommender, RecommendationResult
@@ -52,7 +53,13 @@ state = AppState()
 
 
 def _load_cover_lookup() -> dict[str, str]:
-    """Loads bookId -> coverImg URL mapping from the raw Goodreads CSV."""
+    """Loads bookId -> coverImg URL mapping from compact Parquet (with raw CSV fallback)."""
+    if GOODREADS_COVERS_PATH.exists():
+        try:
+            df = pd.read_parquet(GOODREADS_COVERS_PATH)
+            return dict(zip(df["bookId"].astype(str), df["coverImg"].astype(str)))
+        except Exception:
+            pass
     if not GOODREADS_RAW_PATH.exists():
         return {}
     try:
@@ -98,6 +105,7 @@ def _build_featured_books(rec: BookMusicRecommender) -> list[dict[str, Any]]:
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    ensure_artifacts()
     rec = BookMusicRecommender()
     state.recommender = rec
     state.cover_lookup = _load_cover_lookup()

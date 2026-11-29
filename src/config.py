@@ -24,6 +24,7 @@ MUSE_RAW_PATH: Path = RAW_DATA_DIR / "muse_dataset.csv"
 
 # Cleaned datasets (data/processed/)
 GOODREADS_CLEAN_PATH: Path = PROCESSED_DATA_DIR / "goodreads_clean.parquet"
+GOODREADS_COVERS_PATH: Path = PROCESSED_DATA_DIR / "goodreads_covers.parquet"
 SPOTIFY_CLEAN_PATH: Path = PROCESSED_DATA_DIR / "spotify_clean.parquet"
 MUSE_CLEAN_PATH: Path = PROCESSED_DATA_DIR / "muse_clean.parquet"
 SPOTIFY_MUSE_BRIDGE_PATH: Path = PROCESSED_DATA_DIR / "spotify_muse_bridge.parquet"

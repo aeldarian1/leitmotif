@@ -7,6 +7,7 @@ import json
 from src.config import (
     FIGURES_DIR,
     GOODREADS_CLEAN_PATH,
+    GOODREADS_COVERS_PATH,
     MUSE_CLEAN_PATH,
     PROCESSED_DATA_DIR,
     REPORTS_DIR,
@@ -58,6 +59,15 @@ def run_step2_pipeline() -> dict:
 
     print("\n4/5 Saving cleaned Parquet tables to data/processed/...")
     clean_gr.to_parquet(GOODREADS_CLEAN_PATH, index=False)
+    if "coverImg" in raw_goodreads.columns:
+        covers_df = (
+            raw_goodreads[["bookId", "coverImg"]]
+            .dropna()
+            .drop_duplicates(subset=["bookId"], keep="first")
+        )
+        clean_gr[["bookId"]].merge(covers_df, on="bookId", how="inner").to_parquet(
+            GOODREADS_COVERS_PATH, index=False
+        )
     clean_sp.to_parquet(SPOTIFY_CLEAN_PATH, index=False)
     clean_mu.to_parquet(MUSE_CLEAN_PATH, index=False)
     bridge_df.to_parquet(SPOTIFY_MUSE_BRIDGE_PATH, index=False)
