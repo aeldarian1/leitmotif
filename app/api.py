@@ -24,7 +24,6 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from src.config import FIGURES_DIR, GOODREADS_COVERS_PATH, GOODREADS_RAW_PATH, REPORTS_DIR
-from src.data.sync_artifacts import ensure_artifacts
 from src.models.filtering import MusicFilterConfig
 from src.models.ranking import RankingConfig
 from src.models.recommender import BookMusicRecommender, RecommendationResult
@@ -105,7 +104,6 @@ def _build_featured_books(rec: BookMusicRecommender) -> list[dict[str, Any]]:
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    ensure_artifacts()
     rec = BookMusicRecommender()
     state.recommender = rec
     state.cover_lookup = _load_cover_lookup()

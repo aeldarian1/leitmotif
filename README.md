@@ -92,6 +92,7 @@ A hybrid model (`0.85 × RidgeCV + 0.15 × cosine k-NN`) trained on the Spotify�
 │   ├── raw/                        # Downloaded via `python -m src.data.download_data` (gitignored)
 │   ├── processed/                  # Cleaned Parquet tables + Spotify–MuSe bridge (gitignored)
 │   └── embeddings/                 # Cached Sentence-BERT matrices & trained mapper (gitignored)
+├── docs/                           # Static GitHub Pages live demo (100 iconic books + analytics)
 ├── notebooks/
 │   └── 01_eda_and_cleaning.ipynb   # Interactive EDA notebook
 ├── reports/
@@ -117,11 +118,8 @@ A hybrid model (`0.85 × RidgeCV + 0.15 × cosine k-NN`) trained on the Spotify�
 
 ## Quickstart
 
-### Fastest Local Run (Skip Training via Precomputed HF Artifacts)
-
-Precomputed cleaned tables, embeddings, and trained mapper (~221 MB) are publicly hosted at [`Damjanus/pagetone-artifacts`](https://huggingface.co/datasets/Damjanus/pagetone-artifacts):
-
 ```bash
+# 1. Clone and create Python 3.11 virtual environment
 git clone https://github.com/aeldarian1/pagetone.git
 cd pagetone
 python -m venv .venv
@@ -129,41 +127,19 @@ python -m venv .venv
 # Linux / macOS:      source .venv/bin/activate
 pip install -r requirements.txt
 
-# Auto-download precomputed artifacts & launch full 39k-book / custom-text server
-# PowerShell: $env:HF_ARTIFACTS_REPO="Damjanus/pagetone-artifacts"; uvicorn app.api:app --port 8000
-HF_ARTIFACTS_REPO=Damjanus/pagetone-artifacts uvicorn app.api:app --host 127.0.0.1 --port 8000
-```
-
-### Full End-to-End Pipeline from Scratch
-
-```bash
-# 1. Download raw public datasets into data/raw/
+# 2. Download public datasets into data/raw/
 python -m src.data.download_data
 
-# 2. Run the full ML pipeline (cleaning, embeddings + 5-fold CV mapper, 100-book evaluation)
+# 3. Run the ML pipeline (cleaning, embeddings + 5-fold CV mapper, 100-book evaluation)
 python -m src.data.run_step2
 python -m src.features.run_step3
 python -m src.evaluation.run_step5
 
-# 3. Launch the PageTone web application -> http://127.0.0.1:8000
+# 4. Launch the PageTone web application -> http://127.0.0.1:8000
 uvicorn app.api:app --host 127.0.0.1 --port 8000
 
-# 4. Or query directly from the CLI
+# 5. Or query directly from the CLI
 python -m app.cli --title "Dracula" --mode instrumental --top-k 5
-```
-
----
-
-## Deploy Live Demo (Hugging Face Spaces — Free Tier)
-
-PageTone ships with a production `Dockerfile` (CPU-only PyTorch, pre-cached Sentence-BERT, port `7860`) and a one-command deployment script that uploads the compact precomputed runtime artifacts (~225 MB) to a Hugging Face Dataset and launches a public Docker Space:
-
-```bash
-# 1. Authenticate with Hugging Face (create a Write token at https://huggingface.co/settings/tokens)
-hf auth login
-
-# 2. Upload precomputed artifacts & deploy public Docker Space
-python -m src.data.sync_artifacts --deploy --hf-user <YOUR_HF_USERNAME>
 ```
 
 ---
