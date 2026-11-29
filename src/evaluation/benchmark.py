@@ -88,6 +88,11 @@ def _evaluate_baseline_strategy(
     cand_indices = np.flatnonzero(cand_mask)
     cand_audio = recommender.spotify_audio_scaled[cand_indices]
     cand_text = recommender.spotify_text_embeddings[cand_indices]
+    cand_pred_mood = (
+        recommender.spotify_pred_mood_embeddings[cand_indices]
+        if recommender.spotify_pred_mood_embeddings is not None
+        else None
+    )
     cand_pop = recommender.spotify_df["popularity"].to_numpy(dtype=np.float32)[cand_indices]
 
     # Predračunati top-K indeksi za Popularity baseline
@@ -99,7 +104,7 @@ def _evaluate_baseline_strategy(
 
     for b_idx in book_indices:
         prof = recommender.book_profiles_df.iloc[b_idx]
-        book_emb = recommender.book_embeddings[b_idx]
+        book_emb = recommender.book_embeddings[b_idx].astype(np.float32, copy=False)
         mood_emb, _, _, _ = project_embeddings_to_mood_seeds(
             query_embeddings=book_emb[None, :],
             seed_embeddings=recommender.seed_embeddings,
@@ -131,6 +136,7 @@ def _evaluate_baseline_strategy(
             cand_popularity=cand_pop[sel_rel],
             config=r_cfg,
             audio_weights=recommender.audio_weights,
+            cand_pred_mood_embeddings=cand_pred_mood[sel_rel] if cand_pred_mood is not None else None,
         )
 
         recs = recommender.spotify_df.iloc[sel_global][
@@ -152,7 +158,7 @@ def _evaluate_baseline_strategy(
         m = evaluate_single_recommendation(
             recs_df=recs,
             target_audio_raw=target_audio_raw,
-            rec_text_embeddings=cand_text[sel_rel],
+            rec_text_embeddings=cand_text[sel_rel].astype(np.float32, copy=False),
             rec_audio_scaled=cand_audio[sel_rel],
             filter_config=filter_config,
         )
@@ -193,7 +199,7 @@ def _evaluate_ranking_strategy(
         m = evaluate_single_recommendation(
             recs_df=res.recommendations,
             target_audio_raw=res.book_info["target_audio"],
-            rec_text_embeddings=recommender.spotify_text_embeddings[global_idx],
+            rec_text_embeddings=recommender.spotify_text_embeddings[global_idx].astype(np.float32, copy=False),
             rec_audio_scaled=recommender.spotify_audio_scaled[global_idx],
             filter_config=filter_config,
         )

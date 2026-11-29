@@ -12,6 +12,19 @@ from src.config import INSTRUMENTAL_THRESHOLD
 
 VocalMode = Literal["all", "instrumental", "vocal"]
 
+CHILDREN_BOOK_GENRES: frozenset[str] = frozenset(
+    {"childrens", "children", "picture books", "middle grade", "fairy tales"}
+)
+CHILDREN_MUSIC_GENRES: tuple[str, ...] = ("children", "kids", "disney")
+
+
+def is_children_book(genres_text: str) -> bool:
+    """Returns True if a book's genre tags indicate children's or fairy-tale literature."""
+    if not genres_text:
+        return False
+    tokens = {g.strip().lower() for g in str(genres_text).split(",") if g.strip()}
+    return bool(tokens & CHILDREN_BOOK_GENRES)
+
 
 @dataclass(frozen=True)
 class MusicFilterConfig:
@@ -22,6 +35,7 @@ class MusicFilterConfig:
     vocal_max_instrumentalness: float | None = None
     max_speechiness: float = 0.66
     exclude_genres: tuple[str, ...] = ("comedy",)
+    contextual_children_filter: bool = True
     min_popularity: int = 0
     allowed_genres: tuple[str, ...] | None = None
 

@@ -246,7 +246,7 @@ async function loadEvaluationView() {
   state.evalLoaded = true;
 
   const s2 = data.step2 || {}, s3 = data.step3 || {}, s5 = data.step5 || {};
-  const hybridCv = s3.cross_validation?.models?.hybrid_ridge_knn || {};
+  const hybridCv = s3.cross_validation?.models?.hybrid_ensemble || s3.cross_validation?.models?.hybrid_ridge_knn || {};
   const bestRow = (s5.ablation_results || []).find((r) => r.strategy.includes("Leitmotif")) || {};
 
   $("#eval-kpi-row").innerHTML = [
@@ -270,6 +270,10 @@ async function loadEvaluationView() {
         <td class="mono">${r.personalization.toFixed(3)}</td>
       </tr>`).join("")}</tbody>`;
 
+  const bridgeN = s3.cross_validation?.n_bridge_samples;
+  if (bridgeN && $("#cv-bridge-badge")) {
+    $("#cv-bridge-badge").textContent = `Spotify–MuSe Bridge (n = ${bridgeN.toLocaleString("en-US")})`;
+  }
   $("#cv-table").innerHTML = `
     <thead><tr><th>Audio Feature</th><th>Pearson r ↑</th><th>R² ↑</th><th>Raw MAE ↓</th></tr></thead>
     <tbody>${Object.entries(hybridCv.per_feature || {}).map(([feat, m]) => `

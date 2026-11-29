@@ -15,6 +15,7 @@ from src.config import (
     MUSE_KEEP_COLUMNS,
     MUSE_RAW_PATH,
     SPOTIFY_CLEAN_PATH,
+    SPOTIFY_EXTENDED_RAW_PATH,
     SPOTIFY_KEEP_COLUMNS,
     SPOTIFY_MUSE_BRIDGE_PATH,
     SPOTIFY_RAW_PATH,
@@ -50,6 +51,22 @@ def load_raw_spotify(path: Path = SPOTIFY_RAW_PATH) -> pd.DataFrame:
         df = df.drop(columns=unnamed_cols)
     _validate_columns(df, SPOTIFY_KEEP_COLUMNS, "Spotify")
     return df
+
+
+def load_raw_spotify_extended(path: Path = SPOTIFY_EXTENDED_RAW_PATH) -> pd.DataFrame | None:
+    """Loads and aligns the optional 2.17M extended Spotify dataset when present."""
+    if not path.exists():
+        return None
+    df = pd.read_csv(path, low_memory=False)
+    rename_map = {
+        "name": "track_name",
+        "artist": "artists",
+        "album": "album_name",
+        "genre": "track_genre",
+    }
+    df = df.rename(columns={k: v for k, v in rename_map.items() if k in df.columns and v not in df.columns})
+    _validate_columns(df, SPOTIFY_KEEP_COLUMNS, "Spotify Extended")
+    return df[SPOTIFY_KEEP_COLUMNS]
 
 
 def load_raw_muse(path: Path = MUSE_RAW_PATH) -> pd.DataFrame:

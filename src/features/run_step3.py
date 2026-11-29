@@ -1,4 +1,4 @@
-"""Izvršna skripta za Korak 3: ekstrakcija embeddinga i međumodalno mapiranje značajki."""
+"""Step 3 CLI entrypoint (v2): BGE-base embeddings, bidirectional cross-modal mapping, and 5-fold CV."""
 
 from __future__ import annotations
 
@@ -25,6 +25,7 @@ from src.config import (
     MUSE_SEED_PROFILES_PATH,
     REPORTS_DIR,
     SPOTIFY_AUDIO_SCALED_PATH,
+    SPOTIFY_PRED_MOOD_PATH,
     SPOTIFY_TEXT_EMBEDDINGS_PATH,
     VAD_COLUMNS,
 )
@@ -38,6 +39,7 @@ from src.features.audio_features import (
     build_mood_seed_profiles,
     fit_seed_calibration,
     project_embeddings_to_mood_seeds,
+    train_and_predict_track_mood_embeddings,
     train_and_validate_crossmodal_mapper,
 )
 from src.features.embeddings import encode_or_load, encode_texts, get_device, load_embedding_model
@@ -67,28 +69,29 @@ def plot_step3_diagnostics(
     sanity_df: pd.DataFrame,
     output_dir: Path = FIGURES_DIR,
 ) -> Path:
-    """Generira dijagnostičku vizualizaciju CV rezultata i pozicije poznatih knjiga u Valence–Energy prostoru."""
+    """Generates diagnostic visualization of 5-fold CV results and iconic books in Valence–Energy space."""
     output_dir.mkdir(parents=True, exist_ok=True)
-    fig, axes = plt.subplots(1, 2, figsize=(15.5, 6))
+    fig, axes = plt.subplots(1, 2, figsize=(16, 6.2))
 
-    # 1. Pearson r comparison per audio feature for Ridge, k-NN, and Hybrid
     rows = []
     model_labels = {
         "ridge_cv": "RidgeCV",
+        "mlp_regressor": "MLP (256-64)",
         "knn_cosine": "k-NN (cosine)",
-        "hybrid_ridge_knn": "Hybrid (Ridge + k-NN)",
+        "hybrid_ensemble": "Hybrid Ensemble",
     }
     for m_key, m_label in model_labels.items():
+        if m_key not in cv_report["models"]:
+            continue
         for feat, metrics in cv_report["models"][m_key]["per_feature"].items():
             rows.append({"Feature": feat, "Model": m_label, "Pearson r": metrics["pearson_r"]})
     perf_df = pd.DataFrame(rows)
     sns.barplot(data=perf_df, x="Feature", y="Pearson r", hue="Model", ax=axes[0], palette="Set2")
-    axes[0].set_title("5-Fold CV: Correlation (Pearson r) Text + VAD → Spotify Audio")
-    axes[0].set_ylim(0, max(0.65, perf_df["Pearson r"].max() + 0.08))
+    axes[0].set_title(f"5-Fold CV (n={cv_report['n_bridge_samples']:,}): Text + VAD → Spotify Audio")
+    axes[0].set_ylim(0, max(0.70, perf_df["Pearson r"].max() + 0.08))
     axes[0].tick_params(axis="x", rotation=20)
     axes[0].legend(title="Model", loc="upper right")
 
-    # 2. Iconic books in predicted Valence-Energy space
     if not sanity_df.empty:
         sc = axes[1].scatter(
             sanity_df["pred_valence"],
@@ -104,7 +107,7 @@ def plot_step3_diagnostics(
         for idx_row, (_, row) in enumerate(sanity_df.iterrows()):
             short_title = row["title"] if len(row["title"]) <= 22 else row["title"][:20] + "…"
             is_right_side = row["pred_valence"] > float(sanity_df["pred_valence"].quantile(0.75))
-            dx = -115 if is_right_side else 8
+            dx = -120 if is_right_side else 8
             dy = 10 if idx_row % 2 == 0 else -20
             axes[1].annotate(
                 f"{short_title}\n({row['top_moods_short']})",
@@ -114,10 +117,10 @@ def plot_step3_diagnostics(
                 fontsize=8.2,
                 bbox={"boxstyle": "round,pad=0.2", "facecolor": "white", "alpha": 0.82, "edgecolor": "none"},
             )
-        axes[1].set_title("Iconic Books in Predicted Valence–Energy Space")
+        axes[1].set_title("Iconic Books in Predicted Valence–Energy Space (v2)")
         axes[1].set_xlabel("Predicted Valence (Positivity)")
         axes[1].set_ylabel("Predicted Energy (Intensity)")
-        axes[1].margins(0.24)
+        axes[1].margins(0.26)
     else:
         axes[1].text(0.5, 0.5, "No sanity check titles found", ha="center", va="center")
         axes[1].set_axis_off()
@@ -130,20 +133,20 @@ def plot_step3_diagnostics(
 
 
 def run_step3_pipeline(force_recompute: bool = False) -> dict:
-    """Pokreće potpuni Korak 3 cjevovod: embeddingi, MuSe projekcija i audio regresor."""
+    """Executes the Step 3 v2 pipeline: BGE-base embeddings, forward & reverse cross-modal mappers."""
     EMBEDDINGS_DIR.mkdir(parents=True, exist_ok=True)
     FIGURES_DIR.mkdir(parents=True, exist_ok=True)
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)
 
     device = get_device()
-    print(f"1/6 Učitavanje očišćenih podataka i modela '{DEFAULT_EMBEDDING_MODEL}' (uređaj: {device})...")
+    print(f"1/7 Loading cleaned datasets and '{DEFAULT_EMBEDDING_MODEL}' (device: {device})...")
     books_df = load_clean_goodreads()
     spotify_df = load_clean_spotify()
     muse_df = load_clean_muse()
     bridge_df = load_spotify_muse_bridge()
     model = load_embedding_model(DEFAULT_EMBEDDING_MODEL, device=device)
 
-    print("2/6 Izgradnja profila i embeddinga za 276 MuSe emocionalnih tagova...")
+    print("2/7 Building empirical MuSe mood-seed profiles and embeddings...")
     seed_profiles = build_mood_seed_profiles(muse_df=muse_df, bridge_df=bridge_df)
     seed_profiles.to_parquet(MUSE_SEED_PROFILES_PATH, index=False)
     seed_texts = [format_mood_seed_text(s) for s in seed_profiles["seed"].tolist()]
@@ -152,36 +155,49 @@ def run_step3_pipeline(force_recompute: bool = False) -> dict:
         cache_path=MUSE_SEED_EMBEDDINGS_PATH,
         model=model,
         force_recompute=force_recompute,
+        save_dtype=np.float32,
     )
+    active_seeds = int(seed_profiles["use_for_book_projection"].sum())
+    print(f"    Total MuSe seeds: {len(seed_profiles)} | Active clean mood anchors for books: {active_seeds}")
 
-    print(f"3/6 Ekstrakcija Sentence-BERT embeddinga za knjige ({len(books_df):,}) i Spotify ({len(spotify_df):,})...")
+    print(f"3/7 Encoding books ({len(books_df):,}) and Spotify catalog ({len(spotify_df):,})...")
     book_texts = build_book_texts(books_df)
     book_embeddings = encode_or_load(
         texts=book_texts,
         cache_path=BOOK_EMBEDDINGS_PATH,
         model=model,
         force_recompute=force_recompute,
+        save_dtype=np.float16,
     )
 
-    spotify_texts = build_spotify_texts(spotify_df, bridge_df=bridge_df)
+    spotify_texts = build_spotify_texts(spotify_df)
     spotify_text_embeddings = encode_or_load(
         texts=spotify_texts,
         cache_path=SPOTIFY_TEXT_EMBEDDINGS_PATH,
         model=model,
         force_recompute=force_recompute,
+        save_dtype=np.float16,
     )
 
-    print(f"4/6 Treniranje i 5-fold CV međumodalnog audio mapera na Spotify–MuSe mostu ({len(bridge_df):,})...")
+    print(f"4/7 Training & 5-fold CV forward mapper (Text+VAD -> Audio) on {len(bridge_df):,} bridged tracks...")
     bridge_texts = build_bridge_texts(bridge_df, include_genre=False)
-    bridge_text_embeddings = encode_texts(bridge_texts, model=model, show_progress_bar=False)
+    bridge_mood_embeddings = encode_texts(bridge_texts, model=model, show_progress_bar=True)
 
     mapper, spotify_audio_scaled, cv_report = train_and_validate_crossmodal_mapper(
         spotify_df=spotify_df,
         bridge_df=bridge_df,
-        bridge_text_embeddings=bridge_text_embeddings,
+        bridge_text_embeddings=bridge_mood_embeddings,
     )
 
-    print("5/6 Kalibrirana projekcija knjiga na MuSe emocionalni prostor i predikcija audio profila...")
+    print(f"5/7 Training reverse mapper (Audio+Genre -> Mood Embedding) for all {len(spotify_df):,} Spotify tracks...")
+    sp_pred_mood_fp16, reverse_cv = train_and_predict_track_mood_embeddings(
+        spotify_df=spotify_df,
+        bridge_df=bridge_df,
+        bridge_mood_embeddings=bridge_mood_embeddings,
+    )
+    np.save(SPOTIFY_PRED_MOOD_PATH, sp_pred_mood_fp16)
+
+    print("6/7 Calibrated projection of all books onto clean MuSe mood space & target audio prediction...")
     seed_sim_mean, seed_sim_std = fit_seed_calibration(book_embeddings, seed_embeddings)
     mapper.seed_sim_mean = seed_sim_mean
     mapper.seed_sim_std = seed_sim_std
@@ -215,10 +231,9 @@ def run_step3_pipeline(force_recompute: bool = False) -> dict:
     for i, feat in enumerate(AUDIO_TARGET_FEATURES):
         profiles_df[f"pred_{feat}"] = book_pred_audio_raw[:, i]
         profiles_df[f"pred_scaled_{feat}"] = book_pred_audio_scaled[:, i]
-
     profiles_df.to_parquet(BOOK_TARGET_PROFILES_PATH, index=False)
 
-    print("6/6 Kvalitativna provjera na poznatim naslovima i generiranje dijagnostičkog grafa...")
+    print("7/7 Sanity checking iconic titles and rendering diagnostic figure...")
     sanity_rows = []
     for target_title in SANITY_CHECK_TITLES:
         matches = books_df[books_df["title"].str.lower() == target_title.lower()]
@@ -243,36 +258,42 @@ def run_step3_pipeline(force_recompute: bool = False) -> dict:
     fig_path = plot_step3_diagnostics(cv_report=cv_report, sanity_df=sanity_df, output_dir=FIGURES_DIR)
 
     summary = {
+        "version": "v2",
         "device_used": device,
         "embedding_model": DEFAULT_EMBEDDING_MODEL,
+        "active_mood_anchors": active_seeds,
         "embedding_shapes": {
             "books": list(book_embeddings.shape),
             "spotify_text": list(spotify_text_embeddings.shape),
+            "spotify_pred_mood": list(sp_pred_mood_fp16.shape),
             "spotify_audio_scaled": list(spotify_audio_scaled.shape),
             "muse_seeds": list(seed_embeddings.shape),
         },
         "cross_validation": cv_report,
+        "reverse_mood_cv": reverse_cv,
         "sanity_check_books": sanity_rows,
         "figure": fig_path.relative_to(REPORTS_DIR.parent).as_posix(),
     }
     summary_path = REPORTS_DIR / "step3_crossmodal_metrics.json"
     summary_path.write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
 
-    print("\n=== SAŽETAK KORAKA 3 ===")
+    print("\n=== STEP 3 SUMMARY (v2) ===")
     for model_name, metrics in cv_report["models"].items():
         print(
             f"- {model_name:18s} | macro R² = {metrics['macro_r2']:.4f} | "
             f"macro Pearson r = {metrics['macro_pearson_r']:.4f}"
         )
-    print(f"- Odabrani blend koeficijent (Ridge težina): {cv_report['selected_blend_alpha_ridge']}")
-    print("\n--- Kontrola predviđenih profila poznatih knjiga ---")
+    print(f"- Selected ensemble weights: {cv_report['selected_blend_weights']}")
+    print(
+        f"- Reverse Audio+Genre -> Mood CV cosine: {reverse_cv['mean_cv_cosine']:.4f} "
+        f"(random baseline: {reverse_cv['random_baseline_cosine']:.4f}, lift: +{reverse_cv['lift_over_random']:.4f})"
+    )
+    print("\n--- Iconic Book Target Profiles (v2) ---")
     if not sanity_df.empty:
         print(
             sanity_df[["title", "top_moods_5", "pred_valence", "pred_energy", "pred_acousticness", "pred_tempo"]]
             .to_string(index=False)
         )
-    print(f"\n- Metrike spremljene u: {summary_path}")
-    print(f"- Grafikon spremljen u: {fig_path}")
     return summary
 
 

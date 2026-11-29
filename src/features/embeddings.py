@@ -54,14 +54,16 @@ def encode_or_load(
     model: Any,
     force_recompute: bool = False,
     batch_size: int | None = None,
+    save_dtype: Any = np.float32,
 ) -> np.ndarray:
-    """Loads cached embeddings from disk if row count matches, otherwise encodes and saves."""
+    """Loads cached embeddings if row count AND embedding dimension match; otherwise encodes and saves."""
+    expected_dim = model.get_sentence_embedding_dimension()
     if not force_recompute and cache_path.exists():
         cached = np.load(cache_path)
-        if cached.shape[0] == len(texts):
+        if cached.shape == (len(texts), expected_dim):
             return cached.astype(np.float32, copy=False)
 
     cache_path.parent.mkdir(parents=True, exist_ok=True)
     embeddings = encode_texts(texts=texts, model=model, batch_size=batch_size)
-    np.save(cache_path, embeddings)
+    np.save(cache_path, embeddings.astype(save_dtype))
     return embeddings

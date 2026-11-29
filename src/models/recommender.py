@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 import numpy as np
@@ -17,6 +17,7 @@ from src.config import (
     MUSE_SEED_EMBEDDINGS_PATH,
     MUSE_SEED_PROFILES_PATH,
     SPOTIFY_AUDIO_SCALED_PATH,
+    SPOTIFY_PRED_MOOD_PATH,
     SPOTIFY_TEXT_EMBEDDINGS_PATH,
 )
 from src.data.loaders import (
@@ -28,7 +29,13 @@ from src.features.audio_features import CrossModalAudioMapper, project_embedding
 from src.features.embeddings import encode_texts, load_embedding_model
 from src.features.text_builders import format_single_book_text
 from src.models.explainer import build_track_explanation
-from src.models.filtering import MusicFilterConfig, VocalMode, build_candidate_mask
+from src.models.filtering import (
+    CHILDREN_MUSIC_GENRES,
+    MusicFilterConfig,
+    VocalMode,
+    build_candidate_mask,
+    is_children_book,
+)
 from src.models.ranking import (
     RankingConfig,
     compute_hybrid_scores,
@@ -62,11 +69,24 @@ class BookMusicRecommender:
         self.seed_profiles_df = pd.read_parquet(MUSE_SEED_PROFILES_PATH)
 
         self.book_embeddings = np.load(BOOK_EMBEDDINGS_PATH).astype(np.float32, copy=False)
-        self.spotify_text_embeddings = np.load(SPOTIFY_TEXT_EMBEDDINGS_PATH).astype(np.float32, copy=False)
-        self.spotify_audio_scaled = np.load(SPOTIFY_AUDIO_SCALED_PATH).astype(np.float32, copy=False)
+        self.spotify_text_embeddings = np.ascontiguousarray(
+            np.load(SPOTIFY_TEXT_EMBEDDINGS_PATH), dtype=np.float32
+        )
+        self.spotify_audio_scaled = np.ascontiguousarray(
+            np.load(SPOTIFY_AUDIO_SCALED_PATH), dtype=np.float32
+        )
+        self.spotify_pred_mood_embeddings = (
+            np.ascontiguousarray(np.load(SPOTIFY_PRED_MOOD_PATH), dtype=np.float32)
+            if SPOTIFY_PRED_MOOD_PATH.exists()
+            else None
+        )
         self.seed_embeddings = np.load(MUSE_SEED_EMBEDDINGS_PATH).astype(np.float32, copy=False)
         self.mapper = CrossModalAudioMapper.load(CROSSMODAL_MAPPER_PATH)
-        self.audio_weights = get_normalized_audio_weights(AUDIO_TARGET_FEATURES)
+        cv_weights = getattr(self.mapper, "feature_cv_weights", None) or None
+        self.audio_weights = get_normalized_audio_weights(AUDIO_TARGET_FEATURES, custom_weights=cv_weights)
+        # Pre-cache array references to avoid repeated pandas overhead per query
+        self._spotify_popularity = self.spotify_df["popularity"].to_numpy(dtype=np.float32)
+        self._spotify_artists = self.spotify_df["artists"].to_numpy()
 
         # Brza mapa track_id -> MuSe seeds_text (za dodatna objašnjenja)
         self._bridge_seeds: dict[str, str] = dict(
@@ -116,35 +136,62 @@ class BookMusicRecommender:
         f_cfg = filter_config or MusicFilterConfig()
         r_cfg = ranking_config or RankingConfig()
 
+        # Contextually exclude children/kids/disney music when the book is not children's literature
+        if f_cfg.contextual_children_filter and not is_children_book(str(book_info.get("genres", ""))):
+            merged_excluded = tuple(sorted(set(f_cfg.exclude_genres) | set(CHILDREN_MUSIC_GENRES)))
+            f_cfg = replace(f_cfg, exclude_genres=merged_excluded)
+
         cand_mask = build_candidate_mask(self.spotify_df, f_cfg)
         cand_indices = np.flatnonzero(cand_mask)
         if len(cand_indices) == 0:
-            raise ValueError("Nijedna pjesma ne zadovoljava zadane filtre.")
+            raise ValueError("No tracks match the requested filters.")
 
         cand_audio = self.spotify_audio_scaled[cand_indices]
-        cand_text = self.spotify_text_embeddings[cand_indices]
-        cand_pop = self.spotify_df["popularity"].to_numpy(dtype=np.float32)[cand_indices]
-        cand_artists = self.spotify_df["artists"].to_numpy()[cand_indices]
+        cand_pop = self._spotify_popularity[cand_indices]
+        cand_artists = self._spotify_artists[cand_indices]
+
+        # Zero-copy BLAS matrix-vector multiply over contiguous float32 matrices, then slice 1D vector
+        book_vec = book_embedding.astype(np.float32, copy=False)
+        mood_vec = mood_embedding.astype(np.float32, copy=False)
+        cand_book_sim = (self.spotify_text_embeddings @ book_vec)[cand_indices]
+        cand_emotion_sim = (
+            (self.spotify_pred_mood_embeddings @ mood_vec)[cand_indices]
+            if self.spotify_pred_mood_embeddings is not None
+            else None
+        )
 
         scores = compute_hybrid_scores(
             target_audio_scaled=target_audio_scaled,
-            book_embedding=book_embedding,
-            mood_embedding=mood_embedding,
+            book_embedding=book_vec,
+            mood_embedding=mood_vec,
             cand_audio_scaled=cand_audio,
-            cand_text_embeddings=cand_text,
+            cand_text_embeddings=None,
             cand_popularity=cand_pop,
             config=r_cfg,
             audio_weights=self.audio_weights,
+            precomputed_book_sim=cand_book_sim,
+            precomputed_emotion_sim=cand_emotion_sim,
         )
 
-        selected_rel = select_diverse_top_k(
-            final_scores=scores["final_score"],
-            cand_text_embeddings=cand_text,
-            cand_audio_scaled=cand_audio,
-            cand_artists=cand_artists,
+        # Slice 2D embeddings ONLY for the top MMR pool (250 rows instead of 269,000 rows!)
+        pool_n = min(max(r_cfg.mmr_pool_size, top_k * 5), len(cand_indices))
+        final_s = scores["final_score"]
+        if pool_n < len(cand_indices):
+            top_pool_rel = np.argpartition(-final_s, kth=pool_n - 1)[:pool_n]
+            top_pool_rel = top_pool_rel[np.argsort(-final_s[top_pool_rel])]
+        else:
+            top_pool_rel = np.argsort(-final_s)
+
+        pool_global = cand_indices[top_pool_rel]
+        selected_in_pool = select_diverse_top_k(
+            final_scores=final_s[top_pool_rel],
+            cand_text_embeddings=self.spotify_text_embeddings[pool_global],
+            cand_audio_scaled=self.spotify_audio_scaled[pool_global],
+            cand_artists=self._spotify_artists[pool_global],
             top_k=top_k,
             config=r_cfg,
         )
+        selected_rel = top_pool_rel[selected_in_pool]
         selected_global = cand_indices[selected_rel]
 
         recs = self.spotify_df.iloc[selected_global][
@@ -213,7 +260,7 @@ class BookMusicRecommender:
         row = self.books_df.iloc[book_index]
         prof = self.book_profiles_df.iloc[book_index]
 
-        book_emb = self.book_embeddings[book_index]
+        book_emb = self.book_embeddings[book_index].astype(np.float32, copy=False)
         mood_emb, _, top_seeds, _ = project_embeddings_to_mood_seeds(
             query_embeddings=book_emb[None, :],
             seed_embeddings=self.seed_embeddings,

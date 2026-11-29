@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 
 from src.models.explainer import build_track_explanation
-from src.models.filtering import MusicFilterConfig, build_candidate_mask
+from src.models.filtering import MusicFilterConfig, build_candidate_mask, is_children_book
 from src.models.ranking import RankingConfig, compute_hybrid_scores, select_diverse_top_k
 
 
@@ -92,3 +92,9 @@ def test_explanation_contains_grounded_details():
     assert "valence=0.25" in exp
     assert "instrumental" in exp
     assert "MuSe mood tags: melancholy, eerie" in exp
+
+
+def test_contextual_children_book_detection():
+    assert is_children_book("Classics, Childrens, Fantasy") is True
+    assert is_children_book("Young Adult, Dystopia, Science Fiction") is False
+    assert is_children_book("Horror, Gothic, Classics") is False

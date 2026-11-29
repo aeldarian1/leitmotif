@@ -406,7 +406,7 @@ async function loadEvaluationView() {
     const s2 = data.step2 || {};
     const s3 = data.step3 || {};
     const s5 = data.step5 || {};
-    const hybridCv = s3.cross_validation?.models?.hybrid_ridge_knn || {};
+    const hybridCv = s3.cross_validation?.models?.hybrid_ensemble || s3.cross_validation?.models?.hybrid_ridge_knn || {};
     const bestRow = (s5.ablation_results || []).find((r) => r.strategy.includes("MMR") && !r.strategy.includes("bez") && !r.strategy.includes("no")) || {};
 
     const topKpis = [
@@ -447,6 +447,10 @@ async function loadEvaluationView() {
       </tbody>`;
 
     const pf = hybridCv.per_feature || {};
+    const bridgeN = s3.cross_validation?.n_bridge_samples;
+    if (bridgeN && $("#cv-bridge-badge")) {
+      $("#cv-bridge-badge").textContent = `Spotify–MuSe Bridge (n = ${bridgeN.toLocaleString("en-US")})`;
+    }
     $("#cv-table").innerHTML = `
       <thead><tr><th>Audio Feature</th><th>Pearson r ↑</th><th>R² ↑</th><th>Raw MAE ↓</th></tr></thead>
       <tbody>

@@ -1,28 +1,36 @@
-"""Skaliranje Spotify audio značajki i međumodalno mapiranje tekst → emocije/audio profil."""
+"""Audio feature scaling, MuSe mood projection, and bidirectional cross-modal mapping (v2)."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 import joblib
 import numpy as np
 import pandas as pd
+from scipy.sparse import hstack as sparse_hstack
 from scipy.stats import pearsonr
+from sklearn.linear_model import RidgeCV
 from sklearn.metrics import mean_absolute_error, r2_score
 from sklearn.model_selection import KFold
 from sklearn.neighbors import KNeighborsRegressor
-from sklearn.linear_model import RidgeCV
-from sklearn.preprocessing import StandardScaler
+from sklearn.neural_network import MLPRegressor
+from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
-from src.config import AUDIO_TARGET_FEATURES, RANDOM_STATE, VAD_COLUMNS
+from src.config import (
+    AUDIO_TARGET_FEATURES,
+    EXCLUDED_BOOK_MOOD_SEEDS,
+    RANDOM_STATE,
+    SPOTIFY_AUDIO_FEATURES,
+    VAD_COLUMNS,
+)
 
 
 def build_mood_seed_profiles(
     muse_df: pd.DataFrame,
     bridge_df: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
-    """Računa empirijski prosječni VAD profil (i audio profil kad postoji) za svaki MuSe seed tag."""
+    """Computes empirical mean VAD (and audio profile when bridged) for every MuSe mood seed."""
     exploded = muse_df[["seeds_list", *VAD_COLUMNS]].explode("seeds_list").rename(columns={"seeds_list": "seed"})
     exploded["seed"] = exploded["seed"].astype(str).str.strip()
     exploded = exploded[exploded["seed"] != ""]
@@ -38,6 +46,7 @@ def build_mood_seed_profiles(
         .sort_values("seed")
         .reset_index(drop=True)
     )
+    seed_vad["use_for_book_projection"] = ~seed_vad["seed"].str.lower().isin(EXCLUDED_BOOK_MOOD_SEEDS)
 
     if bridge_df is not None and not bridge_df.empty:
         b_exp = (
@@ -60,11 +69,7 @@ def fit_seed_calibration(
     corpus_embeddings: np.ndarray,
     seed_embeddings: np.ndarray,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Računa srednju vrijednost i standardnu devijaciju sličnosti za svaki MuSe tag na korpusu knjiga.
-
-    Z-score kalibracija uklanja efekt čvorišta (hubness) u kosinusnoj sličnosti, tj. sprječava
-    da općeniti književni pridjevi (npr. 'brooding') dominiraju nad specifičnim emocijama knjige.
-    """
+    """Computes corpus-level mean and std cosine similarity per MuSe seed to remove hubness."""
     sims = corpus_embeddings @ seed_embeddings.T
     mean = sims.mean(axis=0).astype(np.float32)
     std = np.clip(sims.std(axis=0), 1e-6, None).astype(np.float32)
@@ -79,28 +84,26 @@ def project_embeddings_to_mood_seeds(
     temperature: float = 0.04,
     seed_sim_mean: np.ndarray | None = None,
     seed_sim_std: np.ndarray | None = None,
+    allowed_seed_mask: np.ndarray | None = None,
 ) -> tuple[np.ndarray, np.ndarray, list[list[str]], list[list[float]]]:
-    """Projicira semantičke embeddinge na prostor 276 MuSe emocionalnih tagova.
-
-    Ako je zadan `seed_sim_mean`, primjenjuje se centriranje po srednjoj vrijednosti
-    (CSLS-stil uklanjanja efekta čvorišta bez prenapuhavanja rijetkih leksičkih podudaranja).
-
-    Returns:
-        mood_embeddings: L2-normalizirana matrica (N, D) projicirana u prostor emocionalnih tagova.
-        predicted_vad: Predviđene vrijednosti (N, 3) za [valence_tags, arousal_tags, dominance_tags].
-        top_seeds: Lista top-K emocionalnih tagova za svaki zapis.
-        top_weights: Softmax težine pripadajućih top-K tagova.
-    """
+    """Projects semantic embeddings onto MuSe emotional seeds using mean-centered hubness removal."""
+    _ = seed_sim_std
     sims = query_embeddings @ seed_embeddings.T  # (N, num_seeds)
     if seed_sim_mean is not None:
         scores = sims - seed_sim_mean[None, :]
     else:
-        scores = sims
+        scores = sims.copy()
+
+    # Mask out non-emotional/lexical-trap seeds if requested or flagged in seed_profiles
+    if allowed_seed_mask is None and "use_for_book_projection" in seed_profiles.columns:
+        allowed_seed_mask = seed_profiles["use_for_book_projection"].to_numpy(dtype=bool)
+    if allowed_seed_mask is not None and np.any(allowed_seed_mask):
+        scores = scores.copy()
+        scores[:, ~allowed_seed_mask] = -1e9
 
     n_queries = scores.shape[0]
-    k = min(top_k, scores.shape[1])
+    k = min(top_k, int(np.sum(allowed_seed_mask)) if allowed_seed_mask is not None else scores.shape[1])
 
-    # Top-k indeksi po retku (brzo putem argpartition + sort)
     part_idx = np.argpartition(-scores, kth=k - 1, axis=1)[:, :k]
     row_arange = np.arange(n_queries)[:, None]
     part_scores = scores[row_arange, part_idx]
@@ -108,18 +111,15 @@ def project_embeddings_to_mood_seeds(
     top_idx = part_idx[row_arange, order]
     top_scores = part_scores[row_arange, order]
 
-    # Temperaturno skalirani softmax nad top-k vrijednostima
     scaled = (top_scores - top_scores[:, :1]) / max(temperature, 1e-6)
     exp_s = np.exp(scaled)
-    weights = exp_s / np.sum(exp_s, axis=1, keepdims=True)  # (N, k)
+    weights = exp_s / np.sum(exp_s, axis=1, keepdims=True)
 
-    # Softmax-ponderirani VAD profil
-    seed_vad_matrix = seed_profiles[VAD_COLUMNS].to_numpy(dtype=np.float32)  # (S, 3)
-    selected_vad = seed_vad_matrix[top_idx]  # (N, k, 3)
+    seed_vad_matrix = seed_profiles[VAD_COLUMNS].to_numpy(dtype=np.float32)
+    selected_vad = seed_vad_matrix[top_idx]
     predicted_vad = np.einsum("nk,nkd->nd", weights, selected_vad).astype(np.float32)
 
-    # Softmax-ponderirani semantički vektor emocionalnih tagova (L2-normaliziran)
-    selected_emb = seed_embeddings[top_idx]  # (N, k, D)
+    selected_emb = seed_embeddings[top_idx]
     mood_emb = np.einsum("nk,nkd->nd", weights, selected_emb).astype(np.float32)
     norms = np.linalg.norm(mood_emb, axis=1, keepdims=True)
     mood_emb = mood_emb / np.clip(norms, 1e-8, None)
@@ -133,15 +133,18 @@ def project_embeddings_to_mood_seeds(
 
 @dataclass
 class CrossModalAudioMapper:
-    """Međumodalni model koji mapira semantički + VAD profil u standardizirani Spotify audio prostor."""
+    """Cross-modal ensemble mapping semantic mood + VAD -> standardized Spotify audio space."""
 
     audio_scaler: StandardScaler
     vad_scaler: StandardScaler
     ridge_model: RidgeCV
     knn_model: KNeighborsRegressor
-    blend_alpha: float = 0.7  # Težina Ridge modela (1 - blend_alpha za k-NN)
+    mlp_model: MLPRegressor | None = None
+    blend_weights: tuple[float, float, float] = (0.7, 0.0, 0.3)  # (ridge, mlp, knn)
+    blend_alpha: float = 0.7  # Legacy compatibility
     seed_sim_mean: np.ndarray | None = None
     seed_sim_std: np.ndarray | None = None
+    feature_cv_weights: dict[str, float] = field(default_factory=dict)
     audio_features: tuple[str, ...] = tuple(AUDIO_TARGET_FEATURES)
     vad_features: tuple[str, ...] = tuple(VAD_COLUMNS)
 
@@ -150,17 +153,22 @@ class CrossModalAudioMapper:
         return np.hstack([text_embeddings, vad_scaled]).astype(np.float32)
 
     def predict_scaled(self, text_embeddings: np.ndarray, vad_values: np.ndarray) -> np.ndarray:
-        """Predviđa ciljne audio značajke u standardiziranom (z-score) prostoru."""
+        """Predicts target audio features in standardized (z-score) space."""
         x = self._build_features(text_embeddings, vad_values)
-        pred_ridge = self.ridge_model.predict(x)
-        pred_knn = self.knn_model.predict(x)
-        return (self.blend_alpha * pred_ridge + (1.0 - self.blend_alpha) * pred_knn).astype(np.float32)
+        w_r, w_m, w_k = self.blend_weights
+        pred = np.zeros((len(x), len(self.audio_features)), dtype=np.float32)
+        if w_r > 0:
+            pred += w_r * self.ridge_model.predict(x).astype(np.float32)
+        if w_m > 0 and self.mlp_model is not None:
+            pred += w_m * self.mlp_model.predict(x).astype(np.float32)
+        if w_k > 0:
+            pred += w_k * self.knn_model.predict(x).astype(np.float32)
+        return pred
 
     def predict_raw(self, text_embeddings: np.ndarray, vad_values: np.ndarray) -> np.ndarray:
-        """Predviđa ciljne audio značajke u izvornim Spotify jedinicama."""
+        """Predicts target audio features in original Spotify units."""
         pred_scaled = self.predict_scaled(text_embeddings, vad_values)
         pred_raw = self.audio_scaler.inverse_transform(pred_scaled)
-        # Ograničavanje značajki u fizikalno valjane granice
         col_idx = {name: i for i, name in enumerate(self.audio_features)}
         for bounded in ("valence", "energy", "acousticness", "danceability"):
             if bounded in col_idx:
@@ -172,12 +180,10 @@ class CrossModalAudioMapper:
         return pred_raw.astype(np.float32)
 
     def save(self, path: str | Any) -> None:
-        """Sprema trenirani mapper i skalere na disk."""
         joblib.dump(self, path)
 
     @staticmethod
     def load(path: str | Any) -> "CrossModalAudioMapper":
-        """Učitava spremljeni mapper s diska."""
         return joblib.load(path)
 
 
@@ -187,7 +193,7 @@ def _evaluate_predictions(
     audio_scaler: StandardScaler,
     feature_names: list[str],
 ) -> dict[str, Any]:
-    """Računa R², MAE (u izvornim jedinicama) i Pearson r po svakoj audio značajci."""
+    """Computes R², raw MAE, and Pearson r per audio feature."""
     y_true_raw = audio_scaler.inverse_transform(y_true_scaled)
     y_pred_raw = audio_scaler.inverse_transform(y_pred_scaled)
 
@@ -218,22 +224,14 @@ def train_and_validate_crossmodal_mapper(
     bridge_df: pd.DataFrame,
     bridge_text_embeddings: np.ndarray,
     n_splits: int = 5,
-    knn_neighbors: int = 25,
+    knn_neighbors: int = 30,
 ) -> tuple[CrossModalAudioMapper, np.ndarray, dict[str, Any]]:
-    """Trenira i 5-strukom kros-validacijom uspoređuje Ridge, k-NN i hibridni model.
-
-    Returns:
-        mapper: Trenirani `CrossModalAudioMapper` na svim zapisima Spotify–MuSe mosta.
-        spotify_audio_scaled: Standardizirana matrica (N_spotify, 6) za cijeli Spotify katalog.
-        cv_report: Kros-validacijski izvještaj (R², Pearson r, MAE) za sva 3 modela.
-    """
-    # 1. Fit audio skalera na cijelom očišćenom Spotify katalogu
+    """Trains and 5-fold cross-validates RidgeCV, MLPRegressor, cosine k-NN, and optimal ensemble."""
     audio_scaler = StandardScaler()
     spotify_audio_scaled = audio_scaler.fit_transform(
         spotify_df[AUDIO_TARGET_FEATURES].to_numpy(dtype=np.float32)
     ).astype(np.float32)
 
-    # 2. Priprema X (embedding + VAD) i y (skalirane audio značajke) na mostu
     y_bridge_scaled = audio_scaler.transform(
         bridge_df[AUDIO_TARGET_FEATURES].to_numpy(dtype=np.float32)
     ).astype(np.float32)
@@ -243,9 +241,10 @@ def train_and_validate_crossmodal_mapper(
     kf = KFold(n_splits=n_splits, shuffle=True, random_state=RANDOM_STATE)
 
     oof_ridge = np.zeros_like(y_bridge_scaled)
+    oof_mlp = np.zeros_like(y_bridge_scaled)
     oof_knn = np.zeros_like(y_bridge_scaled)
 
-    for train_idx, val_idx in kf.split(bridge_text_embeddings):
+    for fold_i, (train_idx, val_idx) in enumerate(kf.split(bridge_text_embeddings)):
         fold_vad_scaler = StandardScaler()
         vad_tr = fold_vad_scaler.fit_transform(vad_bridge[train_idx])
         vad_va = fold_vad_scaler.transform(vad_bridge[val_idx])
@@ -258,34 +257,59 @@ def train_and_validate_crossmodal_mapper(
         ridge.fit(x_tr, y_tr)
         oof_ridge[val_idx] = ridge.predict(x_va)
 
-        knn = KNeighborsRegressor(n_neighbors=knn_neighbors, metric="cosine", weights="distance")
+        mlp = MLPRegressor(
+            hidden_layer_sizes=(256, 64),
+            activation="relu",
+            alpha=1.5,
+            batch_size=256,
+            learning_rate_init=1e-3,
+            max_iter=60,
+            early_stopping=True,
+            validation_fraction=0.12,
+            n_iter_no_change=6,
+            random_state=RANDOM_STATE + fold_i,
+        )
+        mlp.fit(x_tr, y_tr)
+        oof_mlp[val_idx] = mlp.predict(x_va)
+
+        knn = KNeighborsRegressor(n_neighbors=knn_neighbors, metric="cosine", weights="distance", n_jobs=-1)
         knn.fit(x_tr, y_tr)
         oof_knn[val_idx] = knn.predict(x_va)
 
-    # Odabir najboljeg blend koeficijenta (alpha) na OOF predikcijama
-    best_alpha = 0.7
+    # Grid-search optimal simplex ensemble weights on OOF predictions
+    best_weights = (0.5, 0.5, 0.0)
     best_r2 = -np.inf
-    for candidate_alpha in (0.0, 0.25, 0.5, 0.7, 0.85, 1.0):
-        oof_blend = candidate_alpha * oof_ridge + (1.0 - candidate_alpha) * oof_knn
-        score = float(np.mean([r2_score(y_bridge_scaled[:, i], oof_blend[:, i]) for i in range(y_bridge_scaled.shape[1])]))
-        if score > best_r2:
-            best_r2 = score
-            best_alpha = candidate_alpha
+    for wr in (0.0, 0.2, 0.35, 0.5, 0.65, 0.8, 1.0):
+        for wm in (0.0, 0.2, 0.35, 0.5, 0.65, 0.8, 1.0):
+            wk = round(1.0 - wr - wm, 4)
+            if wk < -1e-6 or wk > 1.0 + 1e-6:
+                continue
+            wk = max(0.0, wk)
+            oof_blend = wr * oof_ridge + wm * oof_mlp + wk * oof_knn
+            score = float(
+                np.mean([r2_score(y_bridge_scaled[:, i], oof_blend[:, i]) for i in range(y_bridge_scaled.shape[1])])
+            )
+            if score > best_r2:
+                best_r2 = score
+                best_weights = (wr, wm, wk)
 
-    oof_hybrid = best_alpha * oof_ridge + (1.0 - best_alpha) * oof_knn
+    wr, wm, wk = best_weights
+    oof_hybrid = wr * oof_ridge + wm * oof_mlp + wk * oof_knn
+    hybrid_eval = _evaluate_predictions(y_bridge_scaled, oof_hybrid, audio_scaler, AUDIO_TARGET_FEATURES)
 
     cv_report = {
         "n_bridge_samples": int(len(bridge_df)),
         "n_splits": int(n_splits),
-        "selected_blend_alpha_ridge": float(best_alpha),
+        "selected_blend_weights": {"ridge": wr, "mlp": wm, "knn": wk},
         "models": {
             "ridge_cv": _evaluate_predictions(y_bridge_scaled, oof_ridge, audio_scaler, AUDIO_TARGET_FEATURES),
+            "mlp_regressor": _evaluate_predictions(y_bridge_scaled, oof_mlp, audio_scaler, AUDIO_TARGET_FEATURES),
             "knn_cosine": _evaluate_predictions(y_bridge_scaled, oof_knn, audio_scaler, AUDIO_TARGET_FEATURES),
-            "hybrid_ridge_knn": _evaluate_predictions(y_bridge_scaled, oof_hybrid, audio_scaler, AUDIO_TARGET_FEATURES),
+            "hybrid_ensemble": hybrid_eval,
         },
     }
 
-    # 3. Finalni fit na cijelom Spotify–MuSe mostu
+    # Final fit on full Spotify–MuSe bridge
     final_vad_scaler = StandardScaler()
     vad_all_scaled = final_vad_scaler.fit_transform(vad_bridge)
     x_all = np.hstack([bridge_text_embeddings, vad_all_scaled]).astype(np.float32)
@@ -293,14 +317,101 @@ def train_and_validate_crossmodal_mapper(
     final_ridge = RidgeCV(alphas=alphas)
     final_ridge.fit(x_all, y_bridge_scaled)
 
-    final_knn = KNeighborsRegressor(n_neighbors=knn_neighbors, metric="cosine", weights="distance")
+    final_mlp = MLPRegressor(
+        hidden_layer_sizes=(256, 64),
+        activation="relu",
+        alpha=1.5,
+        batch_size=256,
+        learning_rate_init=1e-3,
+        max_iter=70,
+        early_stopping=True,
+        validation_fraction=0.10,
+        n_iter_no_change=6,
+        random_state=RANDOM_STATE,
+    )
+    final_mlp.fit(x_all, y_bridge_scaled)
+
+    final_knn = KNeighborsRegressor(n_neighbors=knn_neighbors, metric="cosine", weights="distance", n_jobs=-1)
     final_knn.fit(x_all, y_bridge_scaled)
+
+    cv_feature_weights = {
+        feat: max(float(metrics["pearson_r"]), 0.01)
+        for feat, metrics in hybrid_eval["per_feature"].items()
+    }
 
     mapper = CrossModalAudioMapper(
         audio_scaler=audio_scaler,
         vad_scaler=final_vad_scaler,
         ridge_model=final_ridge,
+        mlp_model=final_mlp,
         knn_model=final_knn,
-        blend_alpha=best_alpha,
+        blend_weights=best_weights,
+        blend_alpha=wr,
+        feature_cv_weights=cv_feature_weights,
     )
     return mapper, spotify_audio_scaled, cv_report
+
+
+def train_and_predict_track_mood_embeddings(
+    spotify_df: pd.DataFrame,
+    bridge_df: pd.DataFrame,
+    bridge_mood_embeddings: np.ndarray,
+    n_splits: int = 5,
+) -> tuple[np.ndarray, dict[str, float]]:
+    """Trains a reverse mapper (Spotify audio features + genre -> MuSe mood embedding).
+
+    Places every Spotify track in the same semantic emotional space as books based purely
+    on its acoustic properties and genre, eliminating title-word pun bias.
+    """
+    audio_scaler = StandardScaler()
+    genre_encoder = OneHotEncoder(handle_unknown="ignore")
+
+    x_bridge_audio = audio_scaler.fit_transform(
+        bridge_df[SPOTIFY_AUDIO_FEATURES].to_numpy(dtype=np.float32)
+    )
+    x_bridge_genre = genre_encoder.fit_transform(bridge_df[["track_genre"]].fillna("unknown"))
+    x_bridge = sparse_hstack([x_bridge_audio, x_bridge_genre]).tocsr()
+
+    # 5-fold CV cosine alignment check
+    kf = KFold(n_splits=n_splits, shuffle=True, random_state=RANDOM_STATE)
+    oof_pred = np.zeros_like(bridge_mood_embeddings, dtype=np.float32)
+    alphas = np.logspace(1, 4, 15)
+
+    for tr_idx, va_idx in kf.split(x_bridge):
+        model = RidgeCV(alphas=alphas)
+        model.fit(x_bridge[tr_idx], bridge_mood_embeddings[tr_idx])
+        pred = model.predict(x_bridge[va_idx]).astype(np.float32)
+        pred /= np.clip(np.linalg.norm(pred, axis=1, keepdims=True), 1e-8, None)
+        oof_pred[va_idx] = pred
+
+    cv_cosines = np.sum(oof_pred * bridge_mood_embeddings, axis=1)
+    # Compare against shuffled baseline cosine
+    rng = np.random.default_rng(RANDOM_STATE)
+    shuffled = bridge_mood_embeddings[rng.permutation(len(bridge_mood_embeddings))]
+    baseline_cos = float(np.mean(np.sum(oof_pred * shuffled, axis=1)))
+    reverse_cv = {
+        "n_bridge_samples": int(len(bridge_df)),
+        "mean_cv_cosine": round(float(np.mean(cv_cosines)), 4),
+        "random_baseline_cosine": round(baseline_cos, 4),
+        "lift_over_random": round(float(np.mean(cv_cosines) - baseline_cos), 4),
+    }
+
+    # Final fit on all bridge tracks and batch-predict across full Spotify catalog
+    final_model = RidgeCV(alphas=alphas)
+    final_model.fit(x_bridge, bridge_mood_embeddings)
+
+    x_sp_audio = audio_scaler.transform(spotify_df[SPOTIFY_AUDIO_FEATURES].to_numpy(dtype=np.float32))
+    x_sp_genre = genre_encoder.transform(spotify_df[["track_genre"]].fillna("unknown"))
+    x_sp = sparse_hstack([x_sp_audio, x_sp_genre]).tocsr()
+
+    n_sp = len(spotify_df)
+    dim = bridge_mood_embeddings.shape[1]
+    sp_pred_mood = np.empty((n_sp, dim), dtype=np.float16)
+    chunk_size = 25_000
+    for start in range(0, n_sp, chunk_size):
+        end = min(start + chunk_size, n_sp)
+        chunk_pred = final_model.predict(x_sp[start:end]).astype(np.float32)
+        chunk_pred /= np.clip(np.linalg.norm(chunk_pred, axis=1, keepdims=True), 1e-8, None)
+        sp_pred_mood[start:end] = chunk_pred.astype(np.float16)
+
+    return sp_pred_mood, reverse_cv

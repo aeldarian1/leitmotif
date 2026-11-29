@@ -11,16 +11,26 @@ from pathlib import Path
 
 from tqdm import tqdm
 
-from src.config import GOODREADS_RAW_PATH, MUSE_RAW_PATH, RAW_DATA_DIR, SPOTIFY_RAW_PATH
+from src.config import (
+    GOODREADS_RAW_PATH,
+    MUSE_RAW_PATH,
+    RAW_DATA_DIR,
+    SPOTIFY_EXTENDED_RAW_PATH,
+    SPOTIFY_RAW_PATH,
+)
 
 DATASET_URLS: dict[str, tuple[str, Path]] = {
     "Goodreads Best Books Ever (Zenodo 4265096)": (
         "https://zenodo.org/api/records/4265096/files/books_1.Best_Books_Ever.csv/content",
         GOODREADS_RAW_PATH,
     ),
-    "Spotify Tracks Dataset (Hugging Face)": (
+    "Spotify Tracks Dataset 114k (Hugging Face)": (
         "https://huggingface.co/datasets/maharshipandya/spotify-tracks-dataset/resolve/main/dataset.csv",
         SPOTIFY_RAW_PATH,
+    ),
+    "Spotify Extended Tracks 2.17M (Hugging Face)": (
+        "https://huggingface.co/datasets/ConquestAce/spotify-songs/resolve/main/cleaned_merged_df.csv",
+        SPOTIFY_EXTENDED_RAW_PATH,
     ),
     "MuSe Musical Sentiment Dataset (Zenodo 8104629)": (
         "https://zenodo.org/api/records/8104629/files/muse_dataset.csv/content",

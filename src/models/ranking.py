@@ -77,17 +77,33 @@ def _zscore(values: np.ndarray) -> np.ndarray:
     return ((values - mean) / std).astype(np.float32)
 
 
+def _batched_dot(matrix: np.ndarray, vector: np.ndarray, chunk_size: int = 65_536) -> np.ndarray:
+    """Memory-efficient float32 dot product supporting float16 embedding matrices."""
+    n = len(matrix)
+    vec32 = vector.astype(np.float32, copy=False)
+    if matrix.dtype == np.float32 and n <= chunk_size:
+        return (matrix @ vec32).astype(np.float32)
+    out = np.empty(n, dtype=np.float32)
+    for start in range(0, n, chunk_size):
+        end = min(start + chunk_size, n)
+        out[start:end] = matrix[start:end].astype(np.float32, copy=False) @ vec32
+    return out
+
+
 def compute_hybrid_scores(
     target_audio_scaled: np.ndarray,
     book_embedding: np.ndarray,
     mood_embedding: np.ndarray,
     cand_audio_scaled: np.ndarray,
-    cand_text_embeddings: np.ndarray,
+    cand_text_embeddings: np.ndarray | None,
     cand_popularity: np.ndarray,
     config: RankingConfig,
     audio_weights: np.ndarray | None = None,
+    cand_pred_mood_embeddings: np.ndarray | None = None,
+    precomputed_book_sim: np.ndarray | None = None,
+    precomputed_emotion_sim: np.ndarray | None = None,
 ) -> dict[str, np.ndarray]:
-    """Computes audio proximity, semantic similarity, and fused hybrid scores for candidates."""
+    """Computes audio proximity, bidirectional semantic/emotional similarity, and fused hybrid scores."""
     config.validate()
     w = audio_weights if audio_weights is not None else get_normalized_audio_weights()
 
@@ -104,12 +120,22 @@ def compute_hybrid_scores(
     c_norms = np.clip(np.linalg.norm(c_w, axis=1), 1e-8, None)
     audio_cosine = ((c_w @ t_w) / (c_norms * t_norm)).astype(np.float32)
 
-    # 2. Semantic cosine similarity (direct book text + MuSe mood vector <-> Spotify text)
-    book_sim = (cand_text_embeddings @ book_embedding).astype(np.float32)
-    mood_sim = (cand_text_embeddings @ mood_embedding).astype(np.float32)
-    semantic_raw = (
-        config.semantic_book_share * book_sim + (1.0 - config.semantic_book_share) * mood_sim
-    ).astype(np.float32)
+    # 2. Semantic + Bidirectional Emotional Alignment (supports zero-copy precomputed BLAS dot products)
+    book_sim = (
+        precomputed_book_sim
+        if precomputed_book_sim is not None
+        else _batched_dot(cand_text_embeddings, book_embedding)
+    )
+    if precomputed_emotion_sim is not None:
+        semantic_raw = (0.62 * precomputed_emotion_sim + 0.38 * book_sim).astype(np.float32)
+    elif cand_pred_mood_embeddings is not None:
+        emotion_sim = _batched_dot(cand_pred_mood_embeddings, mood_embedding)
+        semantic_raw = (0.62 * emotion_sim + 0.38 * book_sim).astype(np.float32)
+    else:
+        mood_sim = _batched_dot(cand_text_embeddings, mood_embedding)
+        semantic_raw = (
+            config.semantic_book_share * book_sim + (1.0 - config.semantic_book_share) * mood_sim
+        ).astype(np.float32)
 
     # 3. Balanced z-score fusion + tail-preserving [0, 1] display scales
     audio_norm = _tail_preserving_minmax(audio_sim)
@@ -177,8 +203,8 @@ def select_diverse_top_k(
 
     # Pairwise similarity matrix inside the candidate pool (50% semantic + 50% audio)
     pool_scores = final_scores[pool_idx]
-    pool_text = cand_text_embeddings[pool_idx]
-    pool_audio = cand_audio_scaled[pool_idx]
+    pool_text = cand_text_embeddings[pool_idx].astype(np.float32, copy=False)
+    pool_audio = cand_audio_scaled[pool_idx].astype(np.float32, copy=False)
     pool_artists = [_primary_artist(cand_artists[i]) for i in pool_idx]
 
     text_sim_mat = np.clip(pool_text @ pool_text.T, 0.0, 1.0)

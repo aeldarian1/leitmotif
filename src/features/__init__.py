@@ -5,6 +5,7 @@ from src.features.audio_features import (
     build_mood_seed_profiles,
     fit_seed_calibration,
     project_embeddings_to_mood_seeds,
+    train_and_predict_track_mood_embeddings,
     train_and_validate_crossmodal_mapper,
 )
 from src.features.embeddings import encode_or_load, encode_texts, get_device, load_embedding_model
