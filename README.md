@@ -9,6 +9,8 @@
 > **[Try the Live Interactive Demo → https://aeldarian1.github.io/leitmotif/](https://aeldarian1.github.io/leitmotif/)**  
 > Explore 100 iconic books & 3 custom-text scenarios from our **268,954-track v3 PyTorch Dual-Encoder engine** with live Instrumental/Vocal switching, SVG audio-profile radar charts, inline Spotify track previews, and full zero-leakage evaluation analytics — zero installation required.
 
+[![Leitmotif Web Studio Preview](reports/figures/00_leitmotif_studio_preview.png)](https://aeldarian1.github.io/leitmotif/)
+
 **Leitmotif** is an end-to-end cross-modal machine learning recommendation system that maps the semantic content, literary setting, genre profile, and emotional atmosphere of a book (from a 39.4k Goodreads catalog or arbitrary user text) to a ranked, diverse Spotify soundtrack across **268,954 curated tracks** with instrumental/vocal filtering and transparent match explanations.
 
 ---
